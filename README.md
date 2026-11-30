@@ -49,8 +49,10 @@ flowchart LR
   `X-API-Key` header, compared in constant time. `GET /health` and the web UI stay open.
 - **Errors.** Every non-2xx response is `{"error": {"code": "...", "message": "..."}}` with a stable
   snake_case code (`unsupported_file_type`, `file_too_large`, `model_api_error`, ...). Stack traces
-  go to the JSON log, never to the client. Responses carry an `X-Request-ID` that matches the
-  request's `request_handled` log line.
+  go to the JSON log, never to the client. Every response, a `500` included, carries an
+  `X-Request-ID`, and every log line written while handling that request has the same
+  `request_id`. A client-sent `X-Request-ID` is reused only if it is 1 to 128 characters of
+  `A-Z a-z 0-9 . _ -`.
 
 The reasoning behind these choices is in [docs/decisions.md](docs/decisions.md).
 

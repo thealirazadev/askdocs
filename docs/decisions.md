@@ -92,7 +92,14 @@ directory get their own stores.
 ## 11. JSON logs with a request id
 
 Every log line is one JSON object. A middleware assigns or reuses `X-Request-ID`, echoes it in the
-response, and logs one `request_handled` line with route, status, and duration. Uvicorn's own
+response, and logs one `request_handled` line with route, status, and duration. The id lives in a
+context variable that the formatter adds to every line logged during the request, including from
+worker threads, so an upload's `document_indexed` line or an unhandled exception's traceback can be
+joined to its response. The middleware is plain ASGI rather than `BaseHTTPMiddleware`, which let an
+unhandled exception escape past it, so `500` responses had no `X-Request-ID` and no
+`request_handled` line. A client-sent id is kept only if it is 1 to 128 characters of
+`[A-Za-z0-9._-]`; anything else is replaced with a fresh one, so callers cannot write arbitrary
+text into the logs or have an oversized header echoed back. Uvicorn's own
 loggers go through the same JSON handler, and its access log is disabled because it duplicates
 `request_handled`. Document text and secrets are never passed as log fields. The upload log uses
 `document_filename` because `filename` is a reserved `LogRecord` attribute and raises on every
