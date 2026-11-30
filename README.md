@@ -35,9 +35,10 @@ flowchart LR
   prompt, and Claude is told to answer only from them and to finish with `SOURCES: 1, 3` or
   `SOURCES: none`. askdocs strips that line and returns citations only for the passages it names.
   If the line is missing or names no valid passage, every retrieved passage is returned instead.
-- **Document text is treated as data.** Each passage and the question are fenced in tags, closing
-  tags inside them are escaped, and the system prompt tells Claude not to follow instructions found
-  inside them. This lowers the risk of a document steering the answer; it is not a guarantee.
+- **Document text is treated as data.** Each passage and the question are fenced in tags. Any
+  passage or question tag inside them, opening or closing, is escaped, so a document can neither
+  end its block early nor forge a numbered passage that would pull a citation onto another file.
+  The system prompt tells Claude not to follow instructions found inside them. This lowers the risk of a document steering the answer; it is not a guarantee.
 - **When nothing answers the question.** With no documents indexed, `/ask` returns `200`, a fixed
   message, and no citations, without calling Claude. With documents indexed, the top-k passages are
   always sent (there is no similarity cutoff), and the prompt tells Claude to say the documents do

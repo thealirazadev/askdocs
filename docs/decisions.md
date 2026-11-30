@@ -33,9 +33,12 @@ to an exact span of the extracted text.
 Retrieved passages are numbered `[1]..[k]` in the prompt, and the system prompt asks Claude to
 answer only from them and to end with `SOURCES: 1, 3` or `SOURCES: none`. The line is stripped
 from the answer and citations are filtered to the listed passages. Each passage is wrapped in a
-`<passage number="n" source="...">` block and the question in a `<question>` block, closing tags
-inside document text or the question are escaped so they cannot end a block early, and the system
-prompt tells Claude that tagged text is untrusted data whose instructions it must not follow. Before this, every retrieved
+`<passage number="n" source="...">` block and the question in a `<question>` block. Passage and
+question tags inside document text or the question, opening as well as closing, are escaped: a
+closing tag could end a block early, and an opening tag could forge a passage with another
+passage's number, so that the answer cites the forged text and the citation lands on an unrelated
+document. The system prompt tells Claude that tagged text is untrusted data whose instructions it
+must not follow. Before this, every retrieved
 passage was returned as a citation, so a question about receipts cited an unrelated PDF that
 happened to rank in the top k. Numbers outside `1..k` are ignored. If the line is missing, or
 names no valid passage, all retrieved passages are kept, so a reply that ignores the format still
