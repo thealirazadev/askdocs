@@ -53,7 +53,7 @@ askdocs/
 │   │   ├── embeddings.py       # build_embedding_function(settings) -> Chroma EF
 │   │   ├── vectorstore.py      # VectorStore: add_chunks, query, delete_document
 │   │   ├── metadata.py         # MetadataStore: SQLite access + migration runner
-│   │   ├── claude_client.py    # thin wrapper around anthropic.Anthropic
+│   │   ├── claude_client.py    # anthropic.Anthropic wrapper: timeouts, retries, error codes, usage log
 │   │   └── answering.py        # answer_question(question, top_k) -> AnswerResult
 │   ├── schemas/
 │   │   ├── __init__.py
@@ -164,10 +164,13 @@ Environment variables (see `.env.example`):
 | `ANTHROPIC_API_KEY` | yes      | -                | Authenticates calls to the Claude API.                                  |
 | `DATA_DIR`          | no       | `./data`         | Root directory for the Chroma store and SQLite database.                |
 | `CLAUDE_MODEL`      | no       | `claude-opus-5-5`| Claude model id used for answer composition.                            |
+| `CLAUDE_TIMEOUT_SECONDS` | no  | `60`             | Timeout for each attempt at the Claude call.                            |
+| `CLAUDE_MAX_RETRIES` | no      | `2`              | SDK retries on connection errors, 429, and 5xx, with backoff.           |
+| `CLAUDE_MAX_TOKENS` | no       | `1024`           | `max_tokens` for the answer.                                            |
 | `EMBEDDING_MODEL`   | no       | (Chroma default) | Optional sentence-transformers model id to override local embeddings.   |
 | `API_KEY`           | no       | (unset)          | If set, data routes require this value in the `X-API-Key` header.        |
 | `MAX_UPLOAD_MB`     | no       | `10`             | Maximum accepted upload size in megabytes (server-side enforced).       |
 | `TOP_K`             | no       | `5`              | Number of chunks retrieved per question.                                |
 | `LOG_LEVEL`         | no       | `INFO`           | Logging level for the structured logger.                                |
 
-The Claude call uses `CLAUDE_MODEL`, `max_tokens` of `1024`, a system prompt instructing grounded, citation-only answers, and a single non-streaming `messages.create` request. No thinking configuration is required for this task.
+The Claude call uses `CLAUDE_MODEL`, `max_tokens` of `CLAUDE_MAX_TOKENS` (default `1024`), a per-attempt timeout and retry budget from settings, a system prompt instructing grounded, citation-only answers, and a single non-streaming `messages.create` request. No thinking configuration is required for this task.
