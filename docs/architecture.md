@@ -116,6 +116,7 @@ Two stores. SQLite is the source of truth for documents; Chroma is the source of
 | status        | TEXT    | `indexed` or `failed`                                             |
 | error         | TEXT    | nullable; failure reason when `status = failed`                   |
 | created_at    | TEXT    | ISO-8601 UTC timestamp                                            |
+| content_hash  | TEXT    | SHA-256 hex of the uploaded bytes; unique when set, NULL for rows indexed before migration 002 |
 
 A `schema_migrations` table (`version INTEGER PRIMARY KEY, applied_at TEXT`) tracks applied migrations.
 

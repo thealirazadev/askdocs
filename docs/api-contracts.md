@@ -77,10 +77,17 @@ Upload and index a document. `multipart/form-data`.
   "id": "3f1c9a2b7d4e4f0a8c1e5b6d7a2f9c00",
   "filename": "handbook.md",
   "num_chunks": 42,
-  "status": "indexed"
+  "status": "indexed",
+  "duplicate": false
 }
 ```
 
+- Duplicate content `200`: when the uploaded bytes are identical (SHA-256) to a document that is
+  already indexed, nothing new is indexed and the existing document is returned with
+  `"duplicate": true`. Its `id`, `filename`, and `num_chunks` are those of the original upload,
+  so uploading the same file under another name returns the original name. Retrying an upload is
+  therefore safe. After the original is deleted, the same bytes index again as a new document.
+  Documents indexed before content hashing was added are not matched.
 - Errors:
   - `415 unsupported_file_type` - extension/content type not allowed.
   - `413 file_too_large` - exceeds the size limit.

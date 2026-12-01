@@ -12,6 +12,14 @@ from pathlib import Path
 _MIGRATIONS_DIR = Path(__file__).resolve().parent.parent / "migrations"
 
 
+class DuplicateContentError(Exception):
+    """Another document with the same content hash already exists."""
+
+    def __init__(self, existing: sqlite3.Row):
+        super().__init__(f"Content already indexed as document {existing['id']}.")
+        self.existing = existing
+
+
 class MetadataStore:
     def __init__(self, data_dir: str):
         self._lock = threading.Lock()
@@ -55,23 +63,37 @@ class MetadataStore:
         status: str,
         error: str | None,
         created_at: str,
+        content_hash: str | None = None,
     ) -> None:
-        with self._lock, self._conn:
-            self._conn.execute(
-                "INSERT INTO documents "
-                "(id, filename, content_type, size_bytes, num_chunks, status, error, created_at) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                (
-                    document_id,
-                    filename,
-                    content_type,
-                    size_bytes,
-                    num_chunks,
-                    status,
-                    error,
-                    created_at,
-                ),
-            )
+        """Insert a document row.
+
+        Raises DuplicateContentError, inserting nothing, when content_hash is already taken. The
+        unique index makes this hold even for two uploads of the same bytes racing each other.
+        """
+        with self._lock:
+            try:
+                with self._conn:
+                    self._conn.execute(
+                        "INSERT INTO documents (id, filename, content_type, size_bytes, "
+                        "num_chunks, status, error, created_at, content_hash) "
+                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        (
+                            document_id,
+                            filename,
+                            content_type,
+                            size_bytes,
+                            num_chunks,
+                            status,
+                            error,
+                            created_at,
+                            content_hash,
+                        ),
+                    )
+            except sqlite3.IntegrityError:
+                existing = self._find_by_content_hash(content_hash) if content_hash else None
+                if existing is None:
+                    raise
+                raise DuplicateContentError(existing) from None
 
     def list_documents(self) -> list[sqlite3.Row]:
         with self._lock:
@@ -82,6 +104,16 @@ class MetadataStore:
         with self._lock:
             cursor = self._conn.execute("SELECT * FROM documents WHERE id = ?", (document_id,))
             return cursor.fetchone()
+
+    def find_by_content_hash(self, content_hash: str) -> sqlite3.Row | None:
+        with self._lock:
+            return self._find_by_content_hash(content_hash)
+
+    def _find_by_content_hash(self, content_hash: str) -> sqlite3.Row | None:
+        cursor = self._conn.execute(
+            "SELECT * FROM documents WHERE content_hash = ?", (content_hash,)
+        )
+        return cursor.fetchone()
 
     def delete_document(self, document_id: str) -> bool:
         with self._lock, self._conn:
