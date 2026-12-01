@@ -36,6 +36,7 @@ def index_document(
     content_type: str,
     vector_store: VectorStore,
     metadata_store: MetadataStore,
+    content_hash: str | None = None,
 ) -> IndexedDocument:
     text = extract_text(data, content_type)
     if not text.strip():
@@ -56,6 +57,7 @@ def index_document(
             status="indexed",
             error=None,
             created_at=created_at,
+            content_hash=content_hash,
         )
     except BaseException:
         _discard_chunks(vector_store, document_id)
