@@ -22,6 +22,7 @@
 - `tests/test_auth.py`: open when `API_KEY` is unset, allowed with the correct key, `401` with a missing or wrong key, health open regardless.
 - `tests/test_claude_client.py`: the Anthropic wrapper's request shape, timeout, retry, and `max_tokens` settings, error mapping (`model_rate_limited` with `Retry-After`, `model_timeout`, `model_not_configured` without a request), the SDK retrying a transient 500, and the `model_call` usage log carrying no prompt or answer text.
 - `tests/test_cli.py`, `tests/test_cli_main.py`: argument parsing, request building against a mocked HTTP layer, the API key header, and friendly exits on errors.
+- `tests/test_request_id.py`: client ids echoed when safe and replaced when not, the id on log lines from the event loop and from worker threads, and a `500` from an unhandled exception still carrying the id, the standard error body, and a `request_handled` line.
 - `tests/test_logging_setup.py`: uvicorn logs routed through the JSON handler, with its ANSI colour copy dropped.
 
 Coverage of `app` and `cli` is measured on every run, and CI fails below 90 percent (`[tool.coverage.report] fail_under` in `pyproject.toml`).
