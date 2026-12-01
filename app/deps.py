@@ -1,4 +1,4 @@
-"""Shared FastAPI dependencies: settings, auth, and service singletons.
+"""Shared FastAPI dependencies: settings, auth, and service and model-client singletons.
 
 Store instances are cached by data_dir (and, for the vector store, embedding_model) rather than
 via functools.lru_cache on a zero-arg call, so that the FastAPI dependency-override mechanism
@@ -12,11 +12,13 @@ from fastapi import Depends, Header
 
 from app.config import Settings, get_settings
 from app.errors import UnauthorizedError
+from app.services.claude_client import ClaudeClient
 from app.services.metadata import MetadataStore
 from app.services.vectorstore import VectorStore
 
 _metadata_stores: dict[str, MetadataStore] = {}
 _vector_stores: dict[tuple[str, str], VectorStore] = {}
+_claude_clients: dict[tuple, ClaudeClient] = {}
 
 
 def get_metadata_store(settings: Settings = Depends(get_settings)) -> MetadataStore:
@@ -36,10 +38,37 @@ def get_vector_store(settings: Settings = Depends(get_settings)) -> VectorStore:
     return store
 
 
+def get_claude_client(settings: Settings = Depends(get_settings)) -> ClaudeClient:
+    """One client per configuration, so its HTTP connection pool is reused across questions.
+
+    Building a fresh anthropic.Anthropic per request opened a new connection pool, and a new TLS
+    handshake, for every question.
+    """
+    key = (
+        settings.anthropic_api_key,
+        settings.claude_model,
+        settings.claude_timeout_seconds,
+        settings.claude_max_retries,
+        settings.claude_max_tokens,
+    )
+    client = _claude_clients.get(key)
+    if client is None:
+        client = ClaudeClient(
+            api_key=settings.anthropic_api_key,
+            model=settings.claude_model,
+            timeout=settings.claude_timeout_seconds,
+            max_retries=settings.claude_max_retries,
+            max_tokens=settings.claude_max_tokens,
+        )
+        _claude_clients[key] = client
+    return client
+
+
 def reset_store_caches() -> None:
-    """Test-only helper: drop cached store singletons so a fresh data_dir gets fresh stores."""
+    """Test-only helper: drop cached singletons so a fresh data_dir gets fresh stores."""
     _metadata_stores.clear()
     _vector_stores.clear()
+    _claude_clients.clear()
 
 
 def require_api_key(

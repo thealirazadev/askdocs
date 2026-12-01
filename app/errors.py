@@ -20,6 +20,7 @@ class AppError(Exception):
 
     status_code: int = status.HTTP_500_INTERNAL_SERVER_ERROR
     code: str = "internal_error"
+    headers: dict[str, str] | None = None
 
     def __init__(self, message: str, *, code: str | None = None, status_code: int | None = None):
         super().__init__(message)
@@ -80,9 +81,33 @@ class ModelApiError(AppError):
     code = "model_api_error"
 
 
-def _error_response(status_code: int, code: str, message: str) -> JSONResponse:
+class ModelNotConfiguredError(ModelApiError):
+    status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+    code = "model_not_configured"
+
+
+class ModelTimeoutError(ModelApiError):
+    status_code = status.HTTP_504_GATEWAY_TIMEOUT
+    code = "model_timeout"
+
+
+class ModelRateLimitedError(ModelApiError):
+    status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+    code = "model_rate_limited"
+
+    def __init__(self, message: str, *, retry_after: int | None = None):
+        super().__init__(message)
+        if retry_after is not None:
+            self.headers = {"Retry-After": str(retry_after)}
+
+
+def _error_response(
+    status_code: int, code: str, message: str, headers: dict[str, str] | None = None
+) -> JSONResponse:
     return JSONResponse(
-        status_code=status_code, content={"error": {"code": code, "message": message}}
+        status_code=status_code,
+        content={"error": {"code": code, "message": message}},
+        headers=headers,
     )
 
 
@@ -97,7 +122,7 @@ def register_exception_handlers(app: FastAPI) -> None:
                 "route": request.url.path,
             },
         )
-        return _error_response(exc.status_code, exc.code, exc.message)
+        return _error_response(exc.status_code, exc.code, exc.message, exc.headers)
 
     @app.exception_handler(RequestValidationError)
     async def handle_validation_error(
