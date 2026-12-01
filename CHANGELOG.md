@@ -9,6 +9,12 @@
 - MIT license file.
 
 ### Fixed
+- Uploads no longer block the server while they are extracted and embedded; the work runs in a
+  worker thread, so other requests, `/health` included, are answered meanwhile.
+- A failed upload no longer leaves searchable chunks behind: chunks written before the failure
+  are deleted, and `/ask` ignores chunks whose document is not in the metadata store.
+- Chunks are written to Chroma in batches, so very large documents stay under Chroma's per-call
+  limit.
 - Citations list only the passages the answer used, instead of every retrieved passage.
 - Uvicorn startup and access lines are emitted as JSON, and the duplicate access log is off.
 - Upgraded pypdf, black, and transitive packages to resolve security advisories.

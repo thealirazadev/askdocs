@@ -14,8 +14,10 @@ askdocs is a single FastAPI process. HTTP requests hit thin routers that delegat
            ->  extract text        (services/extraction.py: txt/md/pdf)
            ->  chunk text          (services/chunking.py: fixed-size + overlap)
            ->  embed chunks        (services/embeddings.py: local model via Chroma)
-           ->  store               (services/vectorstore.py -> Chroma collection)
+           ->  store               (services/vectorstore.py -> Chroma collection, in batches)
            ->  record metadata     (services/metadata.py  -> SQLite documents row)
+               (extract..record run in a worker thread: services/ingestion.py;
+                chunks are deleted again if any later step fails)
                               |
                      status = "indexed"
 
@@ -23,12 +25,13 @@ askdocs is a single FastAPI process. HTTP requests hit thin routers that delegat
                               |
    ask     ->  embed question (implicitly, via Chroma query)
            ->  retrieve top-k chunks   (services/vectorstore.py: query)
+           ->  drop chunks of unknown documents (services/metadata.py: indexed_ids)
            ->  compose answer + citations (services/answering.py -> Claude API)
                               |
                  200 {answer, citations[]}
 ```
 
-The pipeline is synchronous within a request. Ingestion for a single reasonably sized document completes inside one HTTP request; there is no background worker or job queue (see `docs/decisions.md`).
+The pipeline is synchronous within a request, but the CPU-bound ingestion steps run in Starlette's threadpool so a long upload does not stall other requests on the event loop. Ingestion for a single reasonably sized document completes inside one HTTP request; there is no background worker or job queue (see `docs/decisions.md`).
 
 ## File tree
 
@@ -53,6 +56,7 @@ askdocs/
 │   │   ├── embeddings.py       # build_embedding_function(settings) -> Chroma EF
 │   │   ├── vectorstore.py      # VectorStore: add_chunks, query, delete_document
 │   │   ├── metadata.py         # MetadataStore: SQLite access + migration runner
+│   │   ├── ingestion.py        # index_document(bytes) -> IndexedDocument, with rollback
 │   │   ├── claude_client.py    # thin wrapper around anthropic.Anthropic
 │   │   └── answering.py        # answer_question(question, top_k) -> AnswerResult
 │   ├── schemas/

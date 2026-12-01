@@ -14,6 +14,11 @@ from app.services.embeddings import build_embedding_function
 
 COLLECTION_NAME = "askdocs_chunks"
 
+# Upper bound on chunks per Chroma add call. Chroma rejects calls above its own limit
+# (client.get_max_batch_size(), about 41k with the SQLite backend), and smaller calls keep the
+# embedding batch, and the memory it needs, bounded for very large documents.
+MAX_ADD_BATCH = 2000
+
 
 class VectorStore:
     def __init__(self, data_dir: str, embedding_model: str = ""):
@@ -25,29 +30,35 @@ class VectorStore:
             self._collection = self._client.get_or_create_collection(
                 COLLECTION_NAME, embedding_function=self._embedding_function
             )
+            self._batch_size = max(1, min(MAX_ADD_BATCH, self._client.get_max_batch_size()))
         except Exception as exc:
             raise VectorStoreError("Could not initialize the vector store.") from exc
 
     def add_chunks(self, document_id: str, filename: str, chunks: list[Chunk]) -> None:
-        if not chunks:
-            return
-        try:
-            self._collection.add(
-                ids=[f"{document_id}:{c.index}" for c in chunks],
-                documents=[c.text for c in chunks],
-                metadatas=[
-                    {
-                        "document_id": document_id,
-                        "filename": filename,
-                        "chunk_index": c.index,
-                        "char_start": c.char_start,
-                        "char_end": c.char_end,
-                    }
-                    for c in chunks
-                ],
-            )
-        except Exception as exc:
-            raise VectorStoreError("Could not store document chunks.") from exc
+        """Embed and store chunks in batches.
+
+        Not atomic across batches: if one fails, earlier batches stay written. The caller is
+        expected to call delete_document to roll back (see services/ingestion.py).
+        """
+        for start in range(0, len(chunks), self._batch_size):
+            batch = chunks[start : start + self._batch_size]
+            try:
+                self._collection.add(
+                    ids=[f"{document_id}:{c.index}" for c in batch],
+                    documents=[c.text for c in batch],
+                    metadatas=[
+                        {
+                            "document_id": document_id,
+                            "filename": filename,
+                            "chunk_index": c.index,
+                            "char_start": c.char_start,
+                            "char_end": c.char_end,
+                        }
+                        for c in batch
+                    ],
+                )
+            except Exception as exc:
+                raise VectorStoreError("Could not store document chunks.") from exc
 
     def query(self, question: str, top_k: int) -> list[dict]:
         try:

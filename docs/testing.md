@@ -15,6 +15,7 @@
 - `tests/test_extraction.py`: txt/md extraction, PDF extraction, empty-text and corrupt-file behavior.
 - `tests/test_chunking.py`: chunk sizes, overlap boundaries, short input (single chunk), and that `char_start`/`char_end` are correct and contiguous with overlap.
 - `tests/test_documents_api.py`: upload success, unsupported type (`415`), oversized (`413`), empty document (`400`), PDF upload, empty and corrupt PDFs, list, delete (`204`), delete unknown (`404`), and persistence across a fresh store pointed at the same dir.
+- `tests/test_ingestion.py`: batched Chroma writes, rollback of written chunks when a later batch or the SQLite insert fails, chunks of unknown documents never reaching the prompt or the citations, and `/health` answering while an upload is still indexing.
 - `tests/test_ask_api.py`: answer plus citations referencing real chunks, empty question (`422`), over-long question (`422`), empty-corpus friendly `200`, model API error mapping (`502`), and citation filtering by the `SOURCES:` line.
 - `tests/test_answering.py`: passages and the question fenced in tags, closing tags inside them escaped, and the untrusted-content instruction in the system prompt.
 - `tests/test_embeddings.py`: a sentence-transformers model is loaded with normalized vectors, and a model that cannot load raises `embedding_failed`.
