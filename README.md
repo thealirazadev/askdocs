@@ -122,7 +122,7 @@ Read from the environment or `.env` (see `app/config.py` and `.env.example`).
 | Method | Path | Auth | Description |
 | --- | --- | --- | --- |
 | `GET` | `/health` | open | Liveness check, returns `{"status": "ok"}`. |
-| `POST` | `/documents` | key if set | Multipart upload of one `.txt`, `.md`, or `.pdf` file. `201` with id and chunk count. |
+| `POST` | `/documents` | key if set | Multipart upload of one `.txt`, `.md`, or `.pdf` file. `201` with id and chunk count, or `200` with the existing document and `"duplicate": true` if the same bytes are already indexed. |
 | `GET` | `/documents` | key if set | Indexed documents, newest first. |
 | `DELETE` | `/documents/{document_id}` | key if set | Removes the document and its chunks. `204`, or `404` if unknown. |
 | `POST` | `/ask` | key if set | `{"question": str, "top_k": int?}` (question 1 to 2000 chars, `top_k` 1 to 20). Returns `answer` and `citations`. |

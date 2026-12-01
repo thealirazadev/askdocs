@@ -1,10 +1,12 @@
 """POST /documents, GET /documents, DELETE /documents/{id}."""
 
+import hashlib
 import logging
 import os
 import re
+import sqlite3
 
-from fastapi import APIRouter, Depends, UploadFile
+from fastapi import APIRouter, Depends, Response, UploadFile
 from starlette.concurrency import run_in_threadpool
 
 from app.config import Settings, get_settings
@@ -13,7 +15,7 @@ from app.errors import FileTooLargeError, NotFoundError, UnsupportedFileTypeErro
 from app.schemas.documents import DocumentListOut, DocumentOut, UploadResult
 from app.services.extraction import EXTENSION_TO_CONTENT_TYPE
 from app.services.ingestion import index_document
-from app.services.metadata import MetadataStore
+from app.services.metadata import DuplicateContentError, MetadataStore
 from app.services.vectorstore import VectorStore
 
 router = APIRouter(dependencies=[Depends(require_api_key)])
@@ -37,9 +39,28 @@ def _resolve_content_type(filename: str, declared_content_type: str | None) -> s
     return expected
 
 
+def _duplicate_result(
+    response: Response, existing: sqlite3.Row, uploaded_filename: str
+) -> UploadResult:
+    """Answer an upload whose bytes are already indexed with the existing document and a 200."""
+    response.status_code = 200
+    logger.info(
+        "document_duplicate",
+        extra={"document_id": existing["id"], "document_filename": uploaded_filename},
+    )
+    return UploadResult(
+        id=existing["id"],
+        filename=existing["filename"],
+        num_chunks=existing["num_chunks"],
+        status=existing["status"],
+        duplicate=True,
+    )
+
+
 @router.post("/documents", response_model=UploadResult, status_code=201)
 async def upload_document(
     file: UploadFile,
+    response: Response,
     settings: Settings = Depends(get_settings),
     metadata_store: MetadataStore = Depends(get_metadata_store),
     vector_store: VectorStore = Depends(get_vector_store),
@@ -52,11 +73,28 @@ async def upload_document(
     if len(data) > max_bytes:
         raise FileTooLargeError(f"File exceeds the {settings.max_upload_mb}MB upload limit.")
 
+    # Indexing the same bytes twice would fill the top-k with identical passages.
+    content_hash = hashlib.sha256(data).hexdigest()
+    existing = metadata_store.find_by_content_hash(content_hash)
+    if existing is not None:
+        return _duplicate_result(response, existing, filename)
+
     # Extraction and embedding are CPU-bound; running them inline would stall every other
     # request on the event loop, /health included, for the whole duration of the upload.
-    document = await run_in_threadpool(
-        index_document, data, filename, content_type, vector_store, metadata_store
-    )
+    try:
+        document = await run_in_threadpool(
+            index_document,
+            data,
+            filename,
+            content_type,
+            vector_store,
+            metadata_store,
+            content_hash,
+        )
+    except DuplicateContentError as exc:
+        # A concurrent upload of the same bytes was recorded first; index_document has
+        # already dropped this copy's chunks.
+        return _duplicate_result(response, exc.existing, filename)
     logger.info(
         "document_indexed",
         extra={
