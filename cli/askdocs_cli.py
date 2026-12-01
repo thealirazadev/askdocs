@@ -66,6 +66,9 @@ def cmd_add(client: httpx.Client, path: str) -> None:
         response = client.post("/documents", files={"file": (filename, handle)})
     response.raise_for_status()
     body = response.json()
+    if body.get("duplicate"):
+        print(f"Already indexed as {body['filename']} (id={body['id']}); nothing was added.")
+        return
     print(f"Indexed {body['filename']} (id={body['id']}, chunks={body['num_chunks']}).")
 
 

@@ -155,7 +155,9 @@
 
     try {
       const body = await apiRequest("/documents", { method: "POST", body: formData });
-      uploadStatus.textContent = `Indexed ${body.filename} - ${body.num_chunks} chunks`;
+      uploadStatus.textContent = body.duplicate
+        ? `Already indexed as ${body.filename} - nothing was added`
+        : `Indexed ${body.filename} - ${body.num_chunks} chunks`;
       uploadForm.reset();
       await loadDocuments();
     } catch (error) {
