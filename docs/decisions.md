@@ -20,12 +20,18 @@ switches to a sentence-transformers model; if that package is not installed the 
 models are not comparable. For the same reason, changing `EMBEDDING_MODEL` after indexing
 requires re-uploading the documents.
 
-## 3. Fixed-size character chunks with overlap
+## 3. Size-bounded character chunks that break on boundaries, with overlap
 
-Text is split into 1000-character windows that advance by 850, so neighbouring chunks share 150
-characters and a sentence cut at a boundary still appears whole in one of them. Windows that are
-only whitespace are skipped. Character windows need no tokenizer and behave the same for txt, md,
-and PDF text. Each chunk keeps its `char_start` and `char_end`, so a citation can be traced back
+Text is split into chunks of at most 1000 characters. Each chunk ends at the last paragraph break
+in the second half of its window, failing that the last sentence end, failing that the last word
+end; only a token longer than half the window (a long URL or base64 blob) is cut mid-token. The
+next chunk starts about 150 characters before the previous one ended, moved forward to the start
+of a word, so a sentence near a boundary still appears whole in one of them. Chunks never start
+or end on whitespace. Earlier versions cut fixed 1000-character windows, which split words at
+nearly every boundary: the embedding of a chunk that starts with "ication" is noisier, and the
+cut-off fragments surfaced in citation snippets. Character limits need no tokenizer and behave
+the same for txt, md, and PDF text. Documents indexed before this change keep their old chunks
+until they are uploaded again. Each chunk keeps its `char_start` and `char_end`, so a citation can be traced back
 to an exact span of the extracted text.
 
 ## 4. The model reports which passages it used
@@ -33,9 +39,12 @@ to an exact span of the extracted text.
 Retrieved passages are numbered `[1]..[k]` in the prompt, and the system prompt asks Claude to
 answer only from them and to end with `SOURCES: 1, 3` or `SOURCES: none`. The line is stripped
 from the answer and citations are filtered to the listed passages. Each passage is wrapped in a
-`<passage number="n" source="...">` block and the question in a `<question>` block, closing tags
-inside document text or the question are escaped so they cannot end a block early, and the system
-prompt tells Claude that tagged text is untrusted data whose instructions it must not follow. Before this, every retrieved
+`<passage number="n" source="...">` block and the question in a `<question>` block. Passage and
+question tags inside document text or the question, opening as well as closing, are escaped: a
+closing tag could end a block early, and an opening tag could forge a passage with another
+passage's number, so that the answer cites the forged text and the citation lands on an unrelated
+document. The system prompt tells Claude that tagged text is untrusted data whose instructions it
+must not follow. Before this, every retrieved
 passage was returned as a citation, so a question about receipts cited an unrelated PDF that
 happened to rank in the top k. Numbers outside `1..k` are ignored. If the line is missing, or
 names no valid passage, all retrieved passages are kept, so a reply that ignores the format still
@@ -58,6 +67,13 @@ has already received the whole request body by then, so a deployment exposed bey
 should also cap the request size in its reverse proxy.
 Extraction and empty-text failures are raised before anything is written. The raw bytes are
 discarded; only the extracted text survives, as chunks.
+Extraction and embedding are CPU-bound, so the route hands them to a worker thread; run inline in
+the `async` handler they blocked every other request, `/health` included, until the upload was
+done. Chunks go to Chroma in batches of at most 2000, below Chroma's per-call limit, and are written
+before the SQLite row. The two stores share no transaction, so if a batch or the row insert fails,
+the chunks already written for that document are deleted before the error is returned. As a
+second line of defence, `/ask` drops retrieved chunks whose document has no indexed row, so a
+leftover chunk is never cited with an id that `GET /documents` cannot list or `DELETE` remove.
 
 ## 7. One error shape with stable codes
 

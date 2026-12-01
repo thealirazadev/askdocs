@@ -13,7 +13,7 @@ flowchart LR
     subgraph Ingest["POST /documents"]
         U[Upload] --> V[Validate type and size]
         V --> X[Extract text<br/>UTF-8 or pypdf]
-        X --> C[Chunk<br/>1000 chars, 150 overlap]
+        X --> C[Chunk<br/>up to 1000 chars, ~150 overlap]
         C --> E[Embed locally<br/>all-MiniLM-L6-v2]
         E --> CH[(Chroma<br/>chunks + vectors)]
         CH --> SQ[(SQLite<br/>document row)]
@@ -27,17 +27,20 @@ flowchart LR
     end
 ```
 
-- **Chunking.** Text is split into fixed 1000-character windows that advance by 850, so neighbouring
-  chunks overlap by 150 characters. These are constants in `app/services/chunking.py`, not
+- **Chunking.** Text is split into chunks of at most 1000 characters that end on a paragraph
+  break, a sentence end, or failing those a word end, so no chunk cuts a word in half (only a
+  single token over 500 characters is ever split). Neighbouring chunks overlap by up to 150
+  characters, starting on a word. These are constants in `app/services/chunking.py`, not
   settings. Each chunk keeps its character offsets and is stored in Chroma as
   `{document_id}:{index}`.
 - **Citations come from the model's own source list.** Retrieved passages are numbered in the
   prompt, and Claude is told to answer only from them and to finish with `SOURCES: 1, 3` or
   `SOURCES: none`. askdocs strips that line and returns citations only for the passages it names.
   If the line is missing or names no valid passage, every retrieved passage is returned instead.
-- **Document text is treated as data.** Each passage and the question are fenced in tags, closing
-  tags inside them are escaped, and the system prompt tells Claude not to follow instructions found
-  inside them. This lowers the risk of a document steering the answer; it is not a guarantee.
+- **Document text is treated as data.** Each passage and the question are fenced in tags. Any
+  passage or question tag inside them, opening or closing, is escaped, so a document can neither
+  end its block early nor forge a numbered passage that would pull a citation onto another file.
+  The system prompt tells Claude not to follow instructions found inside them. This lowers the risk of a document steering the answer; it is not a guarantee.
 - **When nothing answers the question.** With no documents indexed, `/ask` returns `200`, a fixed
   message, and no citations, without calling Claude. With documents indexed, the top-k passages are
   always sent (there is no similarity cutoff), and the prompt tells Claude to say the documents do

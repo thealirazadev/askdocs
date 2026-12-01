@@ -3,22 +3,16 @@
 import logging
 import os
 import re
-import uuid
-from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, UploadFile
+from starlette.concurrency import run_in_threadpool
 
 from app.config import Settings, get_settings
 from app.deps import get_metadata_store, get_vector_store, require_api_key
-from app.errors import (
-    EmptyDocumentError,
-    FileTooLargeError,
-    NotFoundError,
-    UnsupportedFileTypeError,
-)
+from app.errors import FileTooLargeError, NotFoundError, UnsupportedFileTypeError
 from app.schemas.documents import DocumentListOut, DocumentOut, UploadResult
-from app.services.chunking import chunk_text
-from app.services.extraction import EXTENSION_TO_CONTENT_TYPE, extract_text
+from app.services.extraction import EXTENSION_TO_CONTENT_TYPE
+from app.services.ingestion import index_document
 from app.services.metadata import MetadataStore
 from app.services.vectorstore import VectorStore
 
@@ -58,34 +52,25 @@ async def upload_document(
     if len(data) > max_bytes:
         raise FileTooLargeError(f"File exceeds the {settings.max_upload_mb}MB upload limit.")
 
-    text = extract_text(data, content_type)
-    if not text.strip():
-        raise EmptyDocumentError("The file contained no extractable text.")
-
-    chunks = chunk_text(text)
-    document_id = uuid.uuid4().hex
-    created_at = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-    vector_store.add_chunks(document_id, filename, chunks)
-    metadata_store.insert_document(
-        document_id=document_id,
-        filename=filename,
-        content_type=content_type,
-        size_bytes=len(data),
-        num_chunks=len(chunks),
-        status="indexed",
-        error=None,
-        created_at=created_at,
+    # Extraction and embedding are CPU-bound; running them inline would stall every other
+    # request on the event loop, /health included, for the whole duration of the upload.
+    document = await run_in_threadpool(
+        index_document, data, filename, content_type, vector_store, metadata_store
     )
     logger.info(
         "document_indexed",
         extra={
-            "document_id": document_id,
-            "document_filename": filename,
-            "num_chunks": len(chunks),
+            "document_id": document.id,
+            "document_filename": document.filename,
+            "num_chunks": document.num_chunks,
         },
     )
-    return UploadResult(id=document_id, filename=filename, num_chunks=len(chunks), status="indexed")
+    return UploadResult(
+        id=document.id,
+        filename=document.filename,
+        num_chunks=document.num_chunks,
+        status="indexed",
+    )
 
 
 @router.get("/documents", response_model=DocumentListOut)
