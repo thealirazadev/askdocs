@@ -120,6 +120,19 @@ class MetadataStore:
             cursor = self._conn.execute("DELETE FROM documents WHERE id = ?", (document_id,))
             return cursor.rowcount > 0
 
+    def indexed_ids(self, document_ids: set[str]) -> set[str]:
+        """Return the subset of document_ids that have an indexed row."""
+        if not document_ids:
+            return set()
+        ids = sorted(document_ids)
+        placeholders = ", ".join("?" for _ in ids)
+        with self._lock:
+            cursor = self._conn.execute(
+                f"SELECT id FROM documents WHERE status = 'indexed' AND id IN ({placeholders})",
+                ids,
+            )
+            return {row[0] for row in cursor.fetchall()}
+
     def count_documents(self) -> int:
         with self._lock:
             cursor = self._conn.execute("SELECT COUNT(*) FROM documents WHERE status = 'indexed'")

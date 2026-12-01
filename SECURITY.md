@@ -17,6 +17,11 @@ steps to reproduce. You should get a reply within 72 hours.
   and header value are never logged.
 - Uploads are limited to `.txt`, `.md`, and `.pdf` files, and the size limit (10 MB by default,
   `MAX_UPLOAD_MB`) is enforced while the file is read, so oversized bodies are rejected early.
+- PDFs are also capped after decompression, because a few kilobytes of compressed PDF can expand
+  into hundreds of megabytes of text: more than 2000 pages, more than 10 million extracted
+  characters, or tripping pypdf's own stream limits is rejected with `413 file_too_large`.
+  Malformed, password-protected, and unreadable encrypted PDFs return `422 extraction_failed`
+  instead of a server error.
 - Questions are capped at 2000 characters and validated before any model call.
 - Document text, metadata, and embeddings stay on local disk. Only the passages retrieved for a
   question are sent to the Claude API.
