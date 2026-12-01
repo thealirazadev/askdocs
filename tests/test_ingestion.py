@@ -6,7 +6,6 @@ import threading
 import time
 
 import httpx
-import pytest
 from fastapi.testclient import TestClient
 
 from app.config import Settings
@@ -88,7 +87,9 @@ def test_metadata_failure_removes_the_chunks_it_left_behind(client, tmp_data_dir
     assert _stored_chunk_count(tmp_data_dir) == 0
 
 
-def test_rollback_failure_does_not_hide_the_original_error(client, tmp_data_dir, monkeypatch):
+def test_rollback_failure_does_not_hide_the_original_error(
+    client, tmp_data_dir, monkeypatch, caplog
+):
     store = _vector_store(tmp_data_dir)
 
     def broken_insert(self, **kwargs):
@@ -100,8 +101,12 @@ def test_rollback_failure_does_not_hide_the_original_error(client, tmp_data_dir,
     monkeypatch.setattr(MetadataStore, "insert_document", broken_insert)
     monkeypatch.setattr(store, "delete_document", broken_delete)
 
-    with pytest.raises(sqlite3.OperationalError):
-        upload_text_file(client, "plan.txt", LONG_TEXT)
+    resp = upload_text_file(client, "plan.txt", LONG_TEXT)
+
+    assert resp.status_code == 500
+    unhandled = [r for r in caplog.records if r.getMessage() == "unhandled_error"]
+    assert len(unhandled) == 1
+    assert unhandled[0].exc_info[0] is sqlite3.OperationalError
 
 
 def test_orphaned_chunks_are_never_cited(client, tmp_data_dir, mock_claude):
