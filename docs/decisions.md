@@ -20,12 +20,18 @@ switches to a sentence-transformers model; if that package is not installed the 
 models are not comparable. For the same reason, changing `EMBEDDING_MODEL` after indexing
 requires re-uploading the documents.
 
-## 3. Fixed-size character chunks with overlap
+## 3. Size-bounded character chunks that break on boundaries, with overlap
 
-Text is split into 1000-character windows that advance by 850, so neighbouring chunks share 150
-characters and a sentence cut at a boundary still appears whole in one of them. Windows that are
-only whitespace are skipped. Character windows need no tokenizer and behave the same for txt, md,
-and PDF text. Each chunk keeps its `char_start` and `char_end`, so a citation can be traced back
+Text is split into chunks of at most 1000 characters. Each chunk ends at the last paragraph break
+in the second half of its window, failing that the last sentence end, failing that the last word
+end; only a token longer than half the window (a long URL or base64 blob) is cut mid-token. The
+next chunk starts about 150 characters before the previous one ended, moved forward to the start
+of a word, so a sentence near a boundary still appears whole in one of them. Chunks never start
+or end on whitespace. Earlier versions cut fixed 1000-character windows, which split words at
+nearly every boundary: the embedding of a chunk that starts with "ication" is noisier, and the
+cut-off fragments surfaced in citation snippets. Character limits need no tokenizer and behave
+the same for txt, md, and PDF text. Documents indexed before this change keep their old chunks
+until they are uploaded again. Each chunk keeps its `char_start` and `char_end`, so a citation can be traced back
 to an exact span of the extracted text.
 
 ## 4. The model reports which passages it used
