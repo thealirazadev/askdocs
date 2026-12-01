@@ -1,6 +1,11 @@
 import re
 
-from app.errors import ModelApiError
+from fastapi.testclient import TestClient
+
+from app.config import Settings, get_settings
+from app.deps import get_claude_client, reset_store_caches
+from app.errors import ModelApiError, ModelRateLimitedError
+from app.main import app
 from tests.conftest import upload_text_file
 
 
@@ -83,3 +88,43 @@ def test_a_missing_or_bad_sources_line_keeps_every_passage(client, mock_claude):
         body = client.post("/ask", json={"question": "Refunds or greetings?"}).json()
         assert len(body["citations"]) == 2
         assert "SOURCES" not in body["answer"]
+
+
+def test_rate_limited_model_returns_503_with_retry_after(client, mock_claude):
+    upload_text_file(client, "handbook.md", "Refunds are available within 30 days.")
+    mock_claude.complete.side_effect = ModelRateLimitedError("busy", retry_after=7)
+
+    resp = client.post("/ask", json={"question": "What is the refund policy?"})
+
+    assert resp.status_code == 503
+    assert resp.headers["Retry-After"] == "7"
+    assert resp.json()["error"] == {"code": "model_rate_limited", "message": "busy"}
+
+
+def test_missing_model_key_returns_503_but_empty_corpus_still_answers(tmp_data_dir):
+    settings = Settings(anthropic_api_key="", data_dir=tmp_data_dir, api_key="")
+    app.dependency_overrides[get_settings] = lambda: settings
+    reset_store_caches()
+    try:
+        with TestClient(app) as http:
+            empty = http.post("/ask", json={"question": "Anything?"})
+            upload_text_file(http, "handbook.md", "Refunds are available within 30 days.")
+            resp = http.post("/ask", json={"question": "What is the refund policy?"})
+    finally:
+        app.dependency_overrides.clear()
+        reset_store_caches()
+
+    assert empty.status_code == 200
+    assert resp.status_code == 503
+    assert resp.json()["error"]["code"] == "model_not_configured"
+
+
+def test_model_client_is_reused_across_requests():
+    settings = Settings(anthropic_api_key="k", data_dir="unused")
+    other_model = Settings(anthropic_api_key="k", data_dir="unused", claude_model="other")
+    try:
+        first = get_claude_client(settings)
+        assert get_claude_client(settings) is first
+        assert get_claude_client(other_model) is not first
+    finally:
+        reset_store_caches()

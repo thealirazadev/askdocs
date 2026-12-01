@@ -8,6 +8,9 @@ class UploadResult(BaseModel):
     filename: str
     num_chunks: int
     status: str
+    # True when the uploaded bytes matched an already indexed document, which is returned as is
+    # (with its original filename) instead of indexing a second copy.
+    duplicate: bool = False
 
 
 class DocumentOut(BaseModel):

@@ -78,8 +78,11 @@ leftover chunk is never cited with an id that `GET /documents` cannot list or `D
 ## 7. One error shape with stable codes
 
 Every non-2xx response is `{"error": {"code", "message"}}`. Application errors carry their own
-code and status, FastAPI validation errors become `validation_error`, Anthropic SDK errors become
-`502 model_api_error`, and any unhandled exception becomes `500 internal_error`. Messages are safe
+code and status, FastAPI validation errors become `validation_error`, and any unhandled exception
+becomes `500 internal_error`. Anthropic SDK errors are split by what the caller should do next:
+`503 model_rate_limited` for 429 and 529 (with `Retry-After` passed through when upstream sent
+one), `504 model_timeout` for a timeout, `503 model_not_configured` when no key is set (raised
+before any request), and `502 model_api_error` for the rest. Messages are safe
 to show a user; stack traces, paths, and SDK details go to the log only. Clients, including the
 CLI, can branch on `code` and print `message` without parsing anything else.
 
@@ -121,10 +124,22 @@ loggers go through the same JSON handler, and its access log is disabled because
 `document_filename` because `filename` is a reserved `LogRecord` attribute and raises on every
 upload.
 
-## 12. Deliberately out of scope
+## 12. Bounded, observable model calls
+
+The SDK already retries connection errors, 408, 409, 429, and 5xx with exponential backoff and
+honours `Retry-After`, but its default timeout is ten minutes per attempt, which let one stuck
+call hold a worker thread for half an hour across retries. The timeout, retry count, and
+`max_tokens` are settings (`CLAUDE_TIMEOUT_SECONDS`, `CLAUDE_MAX_RETRIES`, `CLAUDE_MAX_TOKENS`).
+The client is built once per configuration and reused, so its connection pool survives between
+questions instead of paying a new TLS handshake each time. Each call logs `model_call` with token
+counts, stop reason, and latency for cost tracking; a reply that hit `max_tokens` also logs
+`model_output_truncated`, since it has probably lost its `SOURCES:` line and will fall back to
+citing every passage. Prompts and answers are never logged.
+
+## 13. Deliberately out of scope
 
 Plain top-k vector retrieval, one non-streaming `messages.create` call per question (1024 max
-tokens), and no conversation history. No re-ranking, hybrid keyword search, query rewriting,
+tokens by default), and no conversation history. No re-ranking, hybrid keyword search, query rewriting,
 OCR for scanned PDFs, or formats beyond txt, md, and PDF. Each of these adds a dependency or a
 moving part, and none is needed to answer questions over a personal document set with
 verifiable citations.

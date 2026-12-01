@@ -120,3 +120,25 @@ def test_cmd_ask_raises_on_error_response():
     client = _mock_client(handler)
     with pytest.raises(httpx.HTTPStatusError):
         cmd_ask(client, "")
+
+
+def test_cmd_add_reports_duplicate(tmp_path, capsys):
+    path = tmp_path / "copy.txt"
+    path.write_text("hello world")
+
+    def handler(request):
+        return httpx.Response(
+            200,
+            json={
+                "id": "abc",
+                "filename": "notes.txt",
+                "num_chunks": 1,
+                "status": "indexed",
+                "duplicate": True,
+            },
+        )
+
+    cmd_add(_mock_client(handler), str(path))
+    out = capsys.readouterr().out
+    assert "Already indexed as notes.txt" in out
+    assert "abc" in out

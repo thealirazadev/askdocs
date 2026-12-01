@@ -51,11 +51,12 @@ flowchart LR
 - **Auth.** Off by default. When `API_KEY` is set, every documents and ask route requires a matching
   `X-API-Key` header, compared in constant time. `GET /health` and the web UI stay open.
 - **Errors.** Every non-2xx response is `{"error": {"code": "...", "message": "..."}}` with a stable
-  snake_case code (`unsupported_file_type`, `file_too_large`, `model_api_error`, ...). Stack traces
+  snake_case code (`unsupported_file_type`, `file_too_large`, `model_rate_limited`, ...). Stack traces
   go to the JSON log, never to the client. Every response, a `500` included, carries an
   `X-Request-ID`, and every log line written while handling that request has the same
   `request_id`. A client-sent `X-Request-ID` is reused only if it is 1 to 128 characters of
-  `A-Z a-z 0-9 . _ -`.
+  `A-Z a-z 0-9 . _ -`. Each model call logs a `model_call` line with input and output tokens,
+  stop reason, and latency, never the prompt or the answer.
 
 The reasoning behind these choices is in [docs/decisions.md](docs/decisions.md).
 
@@ -109,6 +110,9 @@ Read from the environment or `.env` (see `app/config.py` and `.env.example`).
 | `ANTHROPIC_API_KEY` | (empty) | Key for the Claude API. Required for `/ask` to return answers. |
 | `DATA_DIR` | `./data` | Holds the Chroma store (`chroma/`) and the SQLite database (`askdocs.db`). |
 | `CLAUDE_MODEL` | `claude-opus-5-5` | Model used to compose answers. |
+| `CLAUDE_TIMEOUT_SECONDS` | `60` | Timeout for each attempt at the model call. |
+| `CLAUDE_MAX_RETRIES` | `2` | Retries on connection errors, 429, and 5xx, with exponential backoff and `Retry-After`. |
+| `CLAUDE_MAX_TOKENS` | `1024` | Cap on answer length. A reply cut off at the cap is logged as `model_output_truncated`. |
 | `EMBEDDING_MODEL` | (empty) | sentence-transformers model to use instead of the bundled MiniLM. Requires the `sentence-transformers` package. |
 | `API_KEY` | (empty) | When set, data routes require a matching `X-API-Key` header. |
 | `MAX_UPLOAD_MB` | `10` | Upload size limit, checked before extraction. Cap request size in a reverse proxy too if the service is exposed. |
@@ -120,7 +124,7 @@ Read from the environment or `.env` (see `app/config.py` and `.env.example`).
 | Method | Path | Auth | Description |
 | --- | --- | --- | --- |
 | `GET` | `/health` | open | Liveness check, returns `{"status": "ok"}`. |
-| `POST` | `/documents` | key if set | Multipart upload of one `.txt`, `.md`, or `.pdf` file. `201` with id and chunk count. |
+| `POST` | `/documents` | key if set | Multipart upload of one `.txt`, `.md`, or `.pdf` file. `201` with id and chunk count, or `200` with the existing document and `"duplicate": true` if the same bytes are already indexed. |
 | `GET` | `/documents` | key if set | Indexed documents, newest first. |
 | `DELETE` | `/documents/{document_id}` | key if set | Removes the document and its chunks. `204`, or `404` if unknown. |
 | `POST` | `/ask` | key if set | `{"question": str, "top_k": int?}` (question 1 to 2000 chars, `top_k` 1 to 20). Returns `answer` and `citations`. |

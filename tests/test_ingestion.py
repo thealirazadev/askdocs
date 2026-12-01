@@ -139,11 +139,11 @@ def test_slow_indexing_does_not_block_other_requests(client, monkeypatch):
     indexing_started = threading.Event()
     started_at = []
 
-    def slow_index(data, filename, content_type, vector_store, metadata_store):
+    def slow_index(*args):
         started_at.append(time.monotonic())
         indexing_started.set()
         time.sleep(0.5)
-        return real_index(data, filename, content_type, vector_store, metadata_store)
+        return real_index(*args)
 
     monkeypatch.setattr(documents_router, "index_document", slow_index)
 

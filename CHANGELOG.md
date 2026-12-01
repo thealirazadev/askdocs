@@ -3,6 +3,12 @@
 ## Unreleased
 
 ### Added
+- `CLAUDE_TIMEOUT_SECONDS`, `CLAUDE_MAX_RETRIES`, and `CLAUDE_MAX_TOKENS` settings. The timeout
+  defaults to 60 seconds per attempt instead of the SDK's ten minutes.
+- `/ask` errors that say what to do next: `503 model_rate_limited` (with `Retry-After` when the
+  API sent one), `504 model_timeout`, and `503 model_not_configured` when no API key is set.
+- A `model_call` log line per question with input and output tokens, stop reason, and latency,
+  and a `model_output_truncated` warning when the answer hit `max_tokens`.
 - CI runs lint, the format check, and tests on every push and pull request, with a 90 percent
   coverage gate.
 - Tests for the Claude client wrapper and the CLI entry point.
@@ -15,6 +21,8 @@
   are deleted, and `/ask` ignores chunks whose document is not in the metadata store.
 - Chunks are written to Chroma in batches, so very large documents stay under Chroma's per-call
   limit.
+- The model client is created once and reused instead of once per question, so connections are
+  pooled.
 - Responses to unhandled exceptions now carry `X-Request-ID` and get a `request_handled` log
   line, and every log line written during a request includes its `request_id`.
 - A client-sent `X-Request-ID` is only reused if it is 1 to 128 characters of `[A-Za-z0-9._-]`.
