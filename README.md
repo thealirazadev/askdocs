@@ -13,7 +13,7 @@ flowchart LR
     subgraph Ingest["POST /documents"]
         U[Upload] --> V[Validate type and size]
         V --> X[Extract text<br/>UTF-8 or pypdf]
-        X --> C[Chunk<br/>1000 chars, 150 overlap]
+        X --> C[Chunk<br/>up to 1000 chars, ~150 overlap]
         C --> E[Embed locally<br/>all-MiniLM-L6-v2]
         E --> CH[(Chroma<br/>chunks + vectors)]
         CH --> SQ[(SQLite<br/>document row)]
@@ -27,8 +27,10 @@ flowchart LR
     end
 ```
 
-- **Chunking.** Text is split into fixed 1000-character windows that advance by 850, so neighbouring
-  chunks overlap by 150 characters. These are constants in `app/services/chunking.py`, not
+- **Chunking.** Text is split into chunks of at most 1000 characters that end on a paragraph
+  break, a sentence end, or failing those a word end, so no chunk cuts a word in half (only a
+  single token over 500 characters is ever split). Neighbouring chunks overlap by up to 150
+  characters, starting on a word. These are constants in `app/services/chunking.py`, not
   settings. Each chunk keeps its character offsets and is stored in Chroma as
   `{document_id}:{index}`.
 - **Citations come from the model's own source list.** Retrieved passages are numbered in the
