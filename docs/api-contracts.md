@@ -46,6 +46,9 @@ Defined `code` values and typical HTTP status:
 | `embedding_failed`     | 503    | Embedding model failed.                             |
 | `vector_store_error`   | 503    | Chroma add/query/delete failed.                     |
 | `model_api_error`      | 502    | Claude API call failed.                             |
+| `model_rate_limited`   | 503    | Claude API rate-limited or overloaded after retries; `Retry-After` set when upstream sent one. |
+| `model_timeout`        | 504    | Claude API did not answer within `CLAUDE_TIMEOUT_SECONDS` after retries. |
+| `model_not_configured` | 503    | `ANTHROPIC_API_KEY` is empty; no request was sent.  |
 | `internal_error`       | 500    | Unhandled server error.                             |
 
 Stack traces, file paths, SQL, and secrets never appear in `message`.
@@ -191,6 +194,9 @@ Ask a question over the indexed corpus.
 - Errors:
   - `422 validation_error` - empty, missing, or over-long `question`; bad `top_k`.
   - `502 model_api_error` - the Claude API call failed.
+  - `503 model_rate_limited` - the Claude API was rate-limited or overloaded after retries; honour `Retry-After` if present.
+  - `504 model_timeout` - the Claude API did not answer in time after retries.
+  - `503 model_not_configured` - no `ANTHROPIC_API_KEY` is set (the empty-corpus answer above still works).
   - `503 vector_store_error` / `503 embedding_failed` - retrieval failed.
   - `401 unauthorized` - when auth enabled.
 
@@ -212,6 +218,6 @@ curl -X POST http://127.0.0.1:8000/ask \
 | `POST /documents`         | 201     | 400, 413, 415, 422, 401, 503                              |
 | `GET /documents`          | 200     | 401                                                      |
 | `DELETE /documents/{id}`  | 204     | 404, 401                                                 |
-| `POST /ask`               | 200     | 422, 401, 502, 503                                       |
+| `POST /ask`               | 200     | 422, 401, 502, 503, 504                                  |
 
 All error bodies use the single error format above. Every response includes an `X-Request-ID` header for log correlation.

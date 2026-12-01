@@ -2,6 +2,7 @@
 
 from functools import lru_cache
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -11,6 +12,9 @@ class Settings(BaseSettings):
     anthropic_api_key: str = ""
     data_dir: str = "./data"
     claude_model: str = "claude-opus-5-5"
+    claude_timeout_seconds: float = Field(default=60.0, gt=0)
+    claude_max_retries: int = Field(default=2, ge=0, le=10)
+    claude_max_tokens: int = Field(default=1024, ge=1)
     embedding_model: str = ""
     api_key: str = ""
     max_upload_mb: int = 10
