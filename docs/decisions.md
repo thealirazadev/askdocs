@@ -58,6 +58,13 @@ has already received the whole request body by then, so a deployment exposed bey
 should also cap the request size in its reverse proxy.
 Extraction and empty-text failures are raised before anything is written. The raw bytes are
 discarded; only the extracted text survives, as chunks.
+Extraction and embedding are CPU-bound, so the route hands them to a worker thread; run inline in
+the `async` handler they blocked every other request, `/health` included, until the upload was
+done. Chunks go to Chroma in batches of at most 2000, below Chroma's per-call limit, and are written
+before the SQLite row. The two stores share no transaction, so if a batch or the row insert fails,
+the chunks already written for that document are deleted before the error is returned. As a
+second line of defence, `/ask` drops retrieved chunks whose document has no indexed row, so a
+leftover chunk is never cited with an id that `GET /documents` cannot list or `DELETE` remove.
 
 ## 7. One error shape with stable codes
 

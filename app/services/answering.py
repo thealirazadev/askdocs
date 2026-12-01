@@ -11,6 +11,8 @@ EMPTY_CORPUS_ANSWER = (
     "No documents have been indexed yet. Upload a document before asking a question."
 )
 
+NO_PASSAGES_ANSWER = "The indexed documents do not contain an answer to that question."
+
 SNIPPET_LENGTH = 240
 
 SYSTEM_PROMPT = (
@@ -62,6 +64,13 @@ def answer_question(
     hits = vector_store.query(question, top_k)
     if not hits:
         return AnswerResult(answer=EMPTY_CORPUS_ANSWER, citations=[])
+
+    # Chunks whose document has no metadata row (left by an interrupted upload, or a delete that
+    # failed halfway) would be cited with an id the API can neither list nor delete.
+    known = metadata_store.indexed_ids({hit["document_id"] for hit in hits})
+    hits = [hit for hit in hits if hit["document_id"] in known]
+    if not hits:
+        return AnswerResult(answer=NO_PASSAGES_ANSWER, citations=[])
 
     answer_text, used = _split_sources(
         claude_client.complete(SYSTEM_PROMPT, build_user_message(question, hits)), len(hits)
