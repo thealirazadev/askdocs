@@ -86,6 +86,20 @@ class VectorStore:
             )
         return hits
 
+    def chunks(self, document_id: str) -> list[Chunk]:
+        """Every stored chunk of a document, in order, without embeddings."""
+        try:
+            result = self._collection.get(
+                where={"document_id": document_id}, include=["documents", "metadatas"]
+            )
+        except Exception as exc:
+            raise VectorStoreError("Could not read document chunks.") from exc
+        chunks = [
+            Chunk(m["chunk_index"], text, m["char_start"], m["char_end"])
+            for text, m in zip(result["documents"] or [], result["metadatas"] or [], strict=True)
+        ]
+        return sorted(chunks, key=lambda c: c.index)
+
     def delete_document(self, document_id: str) -> None:
         try:
             self._collection.delete(where={"document_id": document_id})

@@ -34,8 +34,19 @@ def get_vector_store(settings: Settings = Depends(get_settings)) -> VectorStore:
     store = _vector_stores.get(key)
     if store is None:
         store = VectorStore(settings.data_dir, settings.embedding_model)
+        _backfill_keyword_index(store, get_metadata_store(settings))
         _vector_stores[key] = store
     return store
+
+
+def _backfill_keyword_index(vector_store: VectorStore, metadata_store: MetadataStore) -> None:
+    """Index documents uploaded before keyword search existed, once per process.
+
+    Their text is already in Chroma, so nothing has to be uploaded again.
+    """
+    for document in metadata_store.unsearchable_documents():
+        chunks = vector_store.chunks(document["id"])
+        metadata_store.index_chunks(document["id"], document["filename"], chunks)
 
 
 def get_claude_client(settings: Settings = Depends(get_settings)) -> ClaudeClient:
