@@ -32,7 +32,7 @@ class AppError(Exception):
 
 
 class ValidationAppError(AppError):
-    status_code = status.HTTP_422_UNPROCESSABLE_ENTITY
+    status_code = status.HTTP_422_UNPROCESSABLE_CONTENT
     code = "validation_error"
 
 
@@ -52,7 +52,7 @@ class UnsupportedFileTypeError(AppError):
 
 
 class FileTooLargeError(AppError):
-    status_code = status.HTTP_413_REQUEST_ENTITY_TOO_LARGE
+    status_code = status.HTTP_413_CONTENT_TOO_LARGE
     code = "file_too_large"
 
 
@@ -62,7 +62,7 @@ class EmptyDocumentError(AppError):
 
 
 class ExtractionFailedError(AppError):
-    status_code = status.HTTP_422_UNPROCESSABLE_ENTITY
+    status_code = status.HTTP_422_UNPROCESSABLE_CONTENT
     code = "extraction_failed"
 
 
@@ -130,7 +130,9 @@ def register_exception_handlers(app: FastAPI) -> None:
     ) -> JSONResponse:
         logger.info("validation_error", extra={"route": request.url.path, "errors": exc.errors()})
         return _error_response(
-            status.HTTP_422_UNPROCESSABLE_ENTITY, "validation_error", "The request body is invalid."
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "validation_error",
+            "The request body is invalid.",
         )
 
     @app.exception_handler(StarletteHTTPException)
