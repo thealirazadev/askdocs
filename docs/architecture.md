@@ -15,7 +15,8 @@ askdocs is a single FastAPI process. HTTP requests hit thin routers that delegat
            ->  chunk text          (services/chunking.py: fixed-size + overlap)
            ->  embed chunks        (services/embeddings.py: local model via Chroma)
            ->  store               (services/vectorstore.py -> Chroma collection, in batches)
-           ->  record metadata     (services/metadata.py  -> SQLite documents row)
+           ->  record metadata     (services/metadata.py  -> SQLite documents row and
+                                    chunk_search keyword index, one transaction)
                (extract..record run in a worker thread: services/ingestion.py;
                 chunks are deleted again if any later step fails)
                               |
@@ -23,8 +24,9 @@ askdocs is a single FastAPI process. HTTP requests hit thin routers that delegat
 
                           POST /ask {question}
                               |
-   ask     ->  embed question (implicitly, via Chroma query)
-           ->  retrieve top-k chunks   (services/vectorstore.py: query)
+   ask     ->  vector search      (services/vectorstore.py: query, embeds the question)
+           ->  keyword search     (services/metadata.py: search_chunks, BM25 over FTS5)
+           ->  fuse by rank, keep top-k (services/answering.py: fuse)
            ->  drop chunks of unknown documents (services/metadata.py: indexed_ids)
            ->  compose answer + citations (services/answering.py -> Claude API)
                               |
@@ -99,7 +101,7 @@ askdocs/
 - **Pydantic v2 + pydantic-settings** - request/response validation and environment-driven config in one consistent typing system. Config is read once at startup.
 - **ChromaDB (PersistentClient)** - an embedded, on-disk vector database that ships with a built-in local embedding function, so the whole retrieval path runs locally with no extra service to operate. Handles embedding, storage, and similarity search of chunks together.
 - **Local embedding model (`all-MiniLM-L6-v2` via Chroma's default embedding function)** - the Anthropic API does not provide an embeddings endpoint, so embeddings are produced locally. The Chroma default embedding function downloads and runs `all-MiniLM-L6-v2` through ONNX Runtime, keeping the default install to one required external dependency (the Claude API) and no second API key. See "Embedding approach" below.
-- **SQLite via stdlib `sqlite3`** - durable document-level metadata (filename, size, status, counts, timestamps) with zero extra dependencies. Chroma is not a good source of truth for document-level listing/status, so metadata lives here.
+- **SQLite via stdlib `sqlite3`** - durable document-level metadata (filename, size, status, counts, timestamps) and the FTS5 keyword index over chunk text, with zero extra dependencies. Chroma is not a good source of truth for document-level listing/status, so metadata lives here.
 - **`pypdf`** - pure-Python PDF text extraction, no system libraries required.
 - **Anthropic Claude API (`anthropic` SDK)** - composes the final answer from retrieved chunks and produces citations. Model id: `claude-opus-5-5` (configurable via `CLAUDE_MODEL`; `claude-sonnet-5-5` or `claude-haiku-5-5` are lower-cost alternatives). Uses a single non-streaming `messages.create` call per question.
 - **pytest / Ruff / Black** - tests, lint, format.
@@ -135,7 +137,7 @@ One record per chunk:
 
 The `Chunk` value object used inside services carries: `index`, `text`, `char_start`, `char_end`.
 
-A **citation** returned by `/ask` is assembled from a retrieved chunk: `document_id`, `filename`, `chunk_index`, `snippet` (a short excerpt of the chunk text), and `score` (similarity/relevance derived from Chroma distance).
+A **citation** returned by `/ask` is assembled from a retrieved chunk: `document_id`, `filename`, `chunk_index`, `snippet` (a short excerpt of the chunk text), and `score` (the fused rank score scaled to `[0, 1]`, 1 meaning first in both searches).
 
 ## Where state lives
 
