@@ -19,8 +19,9 @@ flowchart LR
         CH --> SQ[(SQLite<br/>document row)]
     end
     subgraph Ask["POST /ask"]
-        Q[Question] --> R[Retrieve top-k chunks]
+        Q[Question] --> R[Vector + BM25 search<br/>fused by rank, top-k]
         CH --> R
+        SQ --> R
         R --> P[Numbered passages<br/>to Claude]
         P --> A[Answer + SOURCES line]
         A --> F[Citations filtered to<br/>the passages it used]
@@ -33,6 +34,11 @@ flowchart LR
   characters, starting on a word. These are constants in `app/services/chunking.py`, not
   settings. Each chunk keeps its character offsets and is stored in Chroma as
   `{document_id}:{index}`.
+- **Hybrid retrieval.** Each question runs a vector search in Chroma and a BM25 keyword search
+  over a SQLite FTS5 index of the same chunks, and the two rankings are merged with reciprocal
+  rank fusion. The keyword side finds exact tokens the embedding model blurs, such as error
+  codes, part numbers, and names. FTS5 is part of SQLite, so it adds no dependency, and documents
+  indexed before it existed are filled in from Chroma on startup.
 - **Citations come from the model's own source list.** Retrieved passages are numbered in the
   prompt, and Claude is told to answer only from them and to finish with `SOURCES: 1, 3` or
   `SOURCES: none`. askdocs strips that line and returns citations only for the passages it names.

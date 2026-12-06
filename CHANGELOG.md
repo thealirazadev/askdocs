@@ -3,6 +3,9 @@
 ## Unreleased
 
 ### Added
+- Hybrid retrieval: `/ask` fuses Chroma vector search with BM25 keyword search over a SQLite FTS5
+  index by reciprocal rank, so exact codes, identifiers, and names are found. Existing documents
+  are indexed from Chroma on startup. Citation `score` is now the fused rank score.
 - `CLAUDE_TIMEOUT_SECONDS`, `CLAUDE_MAX_RETRIES`, and `CLAUDE_MAX_TOKENS` settings. The timeout
   defaults to 60 seconds per attempt instead of the SDK's ten minutes.
 - `/ask` errors that say what to do next: `503 model_rate_limited` (with `Retry-After` when the

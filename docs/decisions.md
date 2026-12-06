@@ -136,10 +136,27 @@ counts, stop reason, and latency for cost tracking; a reply that hit `max_tokens
 `model_output_truncated`, since it has probably lost its `SOURCES:` line and will fall back to
 citing every passage. Prompts and answers are never logged.
 
-## 13. Deliberately out of scope
+## 13. Hybrid retrieval: vector and keyword search fused by rank
 
-Plain top-k vector retrieval, one non-streaming `messages.create` call per question (1024 max
-tokens by default), and no conversation history. No re-ranking, hybrid keyword search, query rewriting,
-OCR for scanned PDFs, or formats beyond txt, md, and PDF. Each of these adds a dependency or a
-moving part, and none is needed to answer questions over a personal document set with
-verifiable citations.
+A small local embedding model is good at paraphrase and poor at exact tokens. A question about
+`ERR_4417`, a part number, or a person's surname often ranks the one chunk that contains it below
+chunks that are merely about the same topic. So `/ask` runs two searches: Chroma's vector search
+and BM25 over a SQLite FTS5 index of the same chunks (porter stemming, any non-stopword of the
+question). Each proposes up to 20 candidates, and reciprocal rank fusion (`1 / (60 + rank)`,
+summed over both lists) picks the top k. Ranks are fused rather than scores because cosine
+similarity and BM25 are not on one scale, and RRF needs no weights to tune.
+
+FTS5 ships inside SQLite, so this adds no dependency and no service. The keyword rows live in the
+metadata database and are written in the same transaction as the document row, so a document is
+in both indexes or in neither, and a delete removes both together. Documents indexed before the
+keyword index existed are filled in from the chunk text already in Chroma the first time the stores
+are opened, so nothing has to be uploaded again. A citation's `score` is now the fused value
+scaled to `[0, 1]`, where 1 means ranked first by both searches; it orders citations within one
+answer and is not comparable across questions.
+
+## 14. Deliberately out of scope
+
+One non-streaming `messages.create` call per question (1024 max tokens by default), and no
+conversation history. No re-ranking model, query rewriting, OCR for scanned PDFs, or formats
+beyond txt, md, and PDF. Each of these adds a dependency or a moving part, and none is needed to
+answer questions over a personal document set with verifiable citations.

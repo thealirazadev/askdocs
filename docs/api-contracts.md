@@ -185,7 +185,7 @@ Ask a question over the indexed corpus.
 ```
 
   - `answer` (string): plain text, grounded in the retrieved chunks.
-  - `citations` (array): each citation references one document (`document_id`, `filename`) and one passage (`chunk_index`, `snippet`, `score`). `score` is a relevance value in `[0, 1]` derived from the vector-store distance (higher is more relevant). The array may be empty when the answer is that the documents do not contain the information.
+  - `citations` (array): each citation references one document (`document_id`, `filename`) and one passage (`chunk_index`, `snippet`, `score`). `score` is a relevance value in `[0, 1]` from fusing the vector and keyword rankings: 1 means the passage ranked first in both. It orders citations within one answer and is not comparable across questions. The array may be empty when the answer is that the documents do not contain the information.
 
 - Empty corpus: if no documents are indexed, respond `200` with a friendly answer and empty citations:
 
