@@ -15,6 +15,12 @@ NO_PASSAGES_ANSWER = "The indexed documents do not contain an answer to that que
 
 SNIPPET_LENGTH = 240
 
+# Each retriever proposes this many candidates (or top_k, if larger) before fusion cuts the list
+# to top_k. RRF_K is the usual reciprocal rank fusion constant: it damps the gap between ranks 1
+# and 2 so that one list cannot outvote the other on a single strong match.
+CANDIDATES = 20
+RRF_K = 60
+
 SYSTEM_PROMPT = (
     "You are askdocs, a grounded question-answering assistant. Answer the user's question using "
     "only the numbered passages provided in the user message. If the passages do not contain the "
@@ -67,7 +73,10 @@ def answer_question(
     if metadata_store.count_documents() == 0:
         return AnswerResult(answer=EMPTY_CORPUS_ANSWER, citations=[])
 
-    hits = vector_store.query(question, top_k)
+    pool = max(top_k, CANDIDATES)
+    hits = fuse(
+        [vector_store.query(question, pool), metadata_store.search_chunks(question, pool)], top_k
+    )
     if not hits:
         return AnswerResult(answer=EMPTY_CORPUS_ANSWER, citations=[])
 
@@ -95,6 +104,25 @@ def answer_question(
         for hit in hits
     ]
     return AnswerResult(answer=answer_text, citations=citations)
+
+
+def fuse(rankings: list[list[dict]], top_k: int) -> list[dict]:
+    """Merge ranked hit lists with reciprocal rank fusion and keep the best top_k.
+
+    A chunk scores the sum of 1 / (RRF_K + rank) over the lists it appears in. Ranks, not raw
+    scores, are combined, because a cosine similarity and a BM25 score are not on one scale. The
+    returned score is that sum divided by its maximum, so 1.0 means first in every list.
+    """
+    scores: dict[tuple[str, int], float] = {}
+    hits: dict[tuple[str, int], dict] = {}
+    for ranking in rankings:
+        for rank, hit in enumerate(ranking, start=1):
+            key = (hit["document_id"], hit["chunk_index"])
+            hits.setdefault(key, hit)
+            scores[key] = scores.get(key, 0.0) + 1 / (RRF_K + rank)
+    best = sorted(scores, key=lambda key: scores[key], reverse=True)[:top_k]
+    perfect = len(rankings) / (RRF_K + 1)
+    return [hits[key] | {"score": round(scores[key] / perfect, 4)} for key in best]
 
 
 def build_user_message(question: str, hits: list[dict]) -> str:

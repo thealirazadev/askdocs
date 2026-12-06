@@ -58,6 +58,7 @@ def index_document(
             error=None,
             created_at=created_at,
             content_hash=content_hash,
+            chunks=chunks,
         )
     except BaseException:
         _discard_chunks(vector_store, document_id)

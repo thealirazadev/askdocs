@@ -5,11 +5,23 @@ across requests, guarded by a lock, since this is a single-process local service
 docs/decisions.md).
 """
 
+import re
 import sqlite3
 import threading
+from collections.abc import Sequence
 from pathlib import Path
 
+from app.services.chunking import Chunk
+
 _MIGRATIONS_DIR = Path(__file__).resolve().parent.parent / "migrations"
+
+# Question words that match nearly every chunk. Left in, a question whose real terms appear
+# nowhere would still pull chunks into the fused ranking on "the" and "what" alone.
+_STOPWORDS = frozenset(
+    "a an and are as at be by can could did do does for from had has have how i in is it its "
+    "me my of on or our should that the their them there these they this to was we were what "
+    "when where which who why will with would you your".split()
+)
 
 
 class DuplicateContentError(Exception):
@@ -64,8 +76,9 @@ class MetadataStore:
         error: str | None,
         created_at: str,
         content_hash: str | None = None,
+        chunks: Sequence[Chunk] = (),
     ) -> None:
-        """Insert a document row.
+        """Insert a document row and its chunks' keyword index in one transaction.
 
         Raises DuplicateContentError, inserting nothing, when content_hash is already taken. The
         unique index makes this hold even for two uploads of the same bytes racing each other.
@@ -89,6 +102,7 @@ class MetadataStore:
                             content_hash,
                         ),
                     )
+                    self._index_chunks(document_id, filename, chunks)
             except sqlite3.IntegrityError:
                 existing = self._find_by_content_hash(content_hash) if content_hash else None
                 if existing is None:
@@ -117,8 +131,49 @@ class MetadataStore:
 
     def delete_document(self, document_id: str) -> bool:
         with self._lock, self._conn:
+            self._conn.execute("DELETE FROM chunk_search WHERE document_id = ?", (document_id,))
             cursor = self._conn.execute("DELETE FROM documents WHERE id = ?", (document_id,))
             return cursor.rowcount > 0
+
+    def index_chunks(self, document_id: str, filename: str, chunks: Sequence[Chunk]) -> None:
+        with self._lock, self._conn:
+            self._index_chunks(document_id, filename, chunks)
+
+    def _index_chunks(self, document_id: str, filename: str, chunks: Sequence[Chunk]) -> None:
+        self._conn.executemany(
+            "INSERT INTO chunk_search (text, document_id, filename, chunk_index) "
+            "VALUES (?, ?, ?, ?)",
+            [(c.text, document_id, filename, c.index) for c in chunks],
+        )
+
+    def unsearchable_documents(self) -> list[sqlite3.Row]:
+        """Indexed documents with no keyword index rows, written before it existed."""
+        with self._lock:
+            cursor = self._conn.execute(
+                "SELECT id, filename FROM documents WHERE status = 'indexed' AND id NOT IN "
+                "(SELECT document_id FROM chunk_search)"
+            )
+            return cursor.fetchall()
+
+    def search_chunks(self, question: str, limit: int) -> list[dict]:
+        """Rank chunks by BM25 over any non-stopword of the question, best first.
+
+        Each word is quoted, so FTS5 query syntax typed into a question (AND, NEAR, *, column
+        filters) is matched as plain text instead of failing to parse.
+        """
+        words = dict.fromkeys(
+            w for w in re.findall(r"\w+", question.lower()) if w not in _STOPWORDS
+        )
+        if not words:
+            return []
+        match = " OR ".join(f'"{word}"' for word in words)
+        with self._lock:
+            cursor = self._conn.execute(
+                "SELECT document_id, filename, chunk_index, text FROM chunk_search "
+                "WHERE chunk_search MATCH ? ORDER BY bm25(chunk_search) LIMIT ?",
+                (match, limit),
+            )
+            return [dict(row) for row in cursor.fetchall()]
 
     def indexed_ids(self, document_ids: set[str]) -> set[str]:
         """Return the subset of document_ids that have an indexed row."""
