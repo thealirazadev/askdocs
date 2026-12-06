@@ -27,3 +27,14 @@ steps to reproduce. You should get a reply within 72 hours.
   question are sent to the Claude API.
 - Log lines are structured JSON, and secrets such as `ANTHROPIC_API_KEY` and `API_KEY` are not
   passed as log fields.
+
+## Known advisories in dependencies
+
+`pip-audit` reports chromadb advisories (GHSA-36p7-vc44-83pf, GHSA-xph7-9rjv-w5fr,
+GHSA-2wm9-hf6c-p5cr). All three are in Chroma's HTTP server: its collection endpoint loading
+remote embedding models with `trust_remote_code`, and its multi-tenant authorization providers.
+askdocs never starts that server. It uses the embedded `PersistentClient` in-process, behind its
+own API, and never sets `trust_remote_code`. No chromadb release fixes them yet; 1.x carries the
+same three plus a pre-authentication variant of the first (GHSA-f4j7-r4q5-qw2c), and would force
+every existing index to be rebuilt, so askdocs stays on 0.5.23 until a fixed release ships.
+Running Chroma as a separate server is not supported.
