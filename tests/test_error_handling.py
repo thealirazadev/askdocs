@@ -48,3 +48,20 @@ def test_validation_error_log_leaves_out_a_blank_question_input(client, json_log
         (("body", "top_k"), "less_than_equal"),
     }
     assert all(set(e) == {"loc", "type"} for e in line["errors"])
+
+
+def test_wrong_method_is_a_405_with_an_allow_header(client):
+    response = client.put("/ask", json={"question": "hi"})
+
+    assert response.status_code == 405
+    assert response.json()["error"]["code"] == "method_not_allowed"
+    assert response.headers["allow"] == "POST"
+
+
+def test_unparseable_upload_body_is_a_bad_request(client):
+    response = client.post(
+        "/documents", content=b"garbage", headers={"Content-Type": "multipart/form-data"}
+    )
+
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "bad_request"

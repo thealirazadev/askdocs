@@ -140,13 +140,16 @@ def register_exception_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(StarletteHTTPException)
     async def handle_http_exception(request: Request, exc: StarletteHTTPException) -> JSONResponse:
-        code = "not_found" if exc.status_code == status.HTTP_404_NOT_FOUND else "internal_error"
-        message = (
-            str(exc.detail)
-            if exc.status_code == status.HTTP_404_NOT_FOUND
-            else "An unexpected error occurred."
-        )
-        return _error_response(exc.status_code, code, message)
+        if exc.status_code == status.HTTP_404_NOT_FOUND:
+            code, message = "not_found", str(exc.detail)
+        elif exc.status_code == status.HTTP_405_METHOD_NOT_ALLOWED:
+            code, message = "method_not_allowed", "This route does not accept that method."
+        elif exc.status_code < 500:
+            code, message = "bad_request", "The request could not be processed."
+        else:
+            code, message = "internal_error", "An unexpected error occurred."
+        # Keeps headers such as Allow on a 405.
+        return _error_response(exc.status_code, code, message, exc.headers)
 
     @app.exception_handler(Exception)
     async def handle_unexpected_error(request: Request, exc: Exception) -> JSONResponse:
