@@ -14,6 +14,14 @@ def test_parser_defaults():
     assert args.command == "list"
 
 
+def test_parser_waits_longer_than_the_server_may_spend_on_a_question(monkeypatch):
+    # The server allows CLAUDE_TIMEOUT_SECONDS (60) per attempt and two retries by default.
+    assert build_parser().parse_args(["list"]).timeout > 3 * 60
+    monkeypatch.setenv("ASKDOCS_TIMEOUT", "15")
+    assert build_parser().parse_args(["list"]).timeout == 15
+    assert build_parser().parse_args(["--timeout", "5", "list"]).timeout == 5
+
+
 def test_parser_add_requires_path():
     parser = build_parser()
     args = parser.parse_args(["add", "notes.txt"])

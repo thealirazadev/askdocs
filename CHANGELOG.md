@@ -14,6 +14,8 @@
   and a `model_output_truncated` warning when the answer hit `max_tokens`.
 - `/ask` returns `truncated: true` when the answer was cut off at `CLAUDE_MAX_TOKENS`, and the CLI
   and web UI say so, instead of passing an incomplete answer off as whole.
+- CLI `--timeout` / `ASKDOCS_TIMEOUT`, default 300 seconds. The fixed 30 second timeout gave up on
+  questions the server was still answering within its own 60 second model timeout.
 - CI runs lint, the format check, and tests on every push and pull request, with a 90 percent
   coverage gate.
 - Tests for the Claude client wrapper and the CLI entry point.

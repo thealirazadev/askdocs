@@ -12,6 +12,11 @@ import httpx
 
 DEFAULT_BASE_URL = "http://127.0.0.1:8000"
 
+# A question can keep the server busy for CLAUDE_TIMEOUT_SECONDS (60 by default) per attempt, over
+# up to three attempts with backoff, and a large PDF takes a while to index. Waiting less than
+# that makes the CLI report a timeout for a request the server is still working on.
+DEFAULT_TIMEOUT_SECONDS = 300.0
+
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="askdocs", description="CLI client for askdocs.")
@@ -24,6 +29,13 @@ def build_parser() -> argparse.ArgumentParser:
         "--api-key",
         default=os.environ.get("ASKDOCS_API_KEY", ""),
         help="API key sent as X-API-Key (default: ASKDOCS_API_KEY).",
+    )
+
+    parser.add_argument(
+        "--timeout",
+        type=float,
+        default=float(os.environ.get("ASKDOCS_TIMEOUT", DEFAULT_TIMEOUT_SECONDS)),
+        help="Seconds to wait for the server (default: %(default)s, or ASKDOCS_TIMEOUT).",
     )
 
     subparsers = parser.add_subparsers(dest="command", required=True)
@@ -107,7 +119,7 @@ def main(argv: list[str] | None = None) -> None:
     args = parser.parse_args(argv)
 
     with httpx.Client(
-        base_url=args.base_url, headers=_headers(args.api_key), timeout=30.0
+        base_url=args.base_url, headers=_headers(args.api_key), timeout=args.timeout
     ) as client:
         try:
             if args.command == "add":

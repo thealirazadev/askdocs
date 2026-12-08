@@ -104,8 +104,9 @@ uv run python -m cli.askdocs_cli ask "What did we decide about the release date?
 uv run python -m cli.askdocs_cli delete <document-id>
 ```
 
-It reads `--base-url` / `ASKDOCS_URL` (default `http://127.0.0.1:8000`) and `--api-key` /
-`ASKDOCS_API_KEY`.
+It reads `--base-url` / `ASKDOCS_URL` (default `http://127.0.0.1:8000`), `--api-key` /
+`ASKDOCS_API_KEY`, and `--timeout` / `ASKDOCS_TIMEOUT` (default 300 seconds, longer than the
+server's model timeout and retries).
 
 ## Configuration
 
