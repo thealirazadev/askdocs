@@ -71,3 +71,17 @@ def test_a_missing_file_is_a_friendly_error(server, tmp_path, capsys):
     with pytest.raises(SystemExit) as exit_info:
         askdocs_cli.main(["add", str(tmp_path / "nope.md")])
     assert exit_info.value.code == 1
+
+
+def test_the_timeout_reaches_the_http_client(monkeypatch):
+    seen = {}
+    real = httpx.Client
+
+    def client(**kw):
+        seen.update(kw)
+        empty = httpx.MockTransport(lambda r: httpx.Response(200, json={"documents": []}))
+        return real(transport=empty, **kw)
+
+    monkeypatch.setattr(askdocs_cli.httpx, "Client", client)
+    askdocs_cli.main(["--timeout", "42", "list"])
+    assert seen["timeout"] == 42
