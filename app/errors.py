@@ -128,7 +128,10 @@ def register_exception_handlers(app: FastAPI) -> None:
     async def handle_validation_error(
         request: Request, exc: RequestValidationError
     ) -> JSONResponse:
-        logger.info("validation_error", extra={"route": request.url.path, "errors": exc.errors()})
+        # Only where and why: each error's "input" and "ctx" can carry the question or other
+        # request text, which must never reach the log.
+        errors = [{"loc": list(e.get("loc", ())), "type": e.get("type")} for e in exc.errors()]
+        logger.info("validation_error", extra={"route": request.url.path, "errors": errors})
         return _error_response(
             status.HTTP_422_UNPROCESSABLE_CONTENT,
             "validation_error",
