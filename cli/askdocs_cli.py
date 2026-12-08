@@ -94,6 +94,8 @@ def cmd_ask(client: httpx.Client, question: str) -> None:
     response.raise_for_status()
     body = response.json()
     print(body["answer"])
+    if body.get("truncated"):
+        print("\n(The answer was cut off at the model's length limit, CLAUDE_MAX_TOKENS.)")
     if body["citations"]:
         print("\nSources:")
         for citation in body["citations"]:

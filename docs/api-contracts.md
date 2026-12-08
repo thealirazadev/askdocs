@@ -180,11 +180,13 @@ Ask a question over the indexed corpus.
       "snippet": "...customers may request a refund within 30 days...",
       "score": 0.82
     }
-  ]
+  ],
+  "truncated": false
 }
 ```
 
   - `answer` (string): plain text, grounded in the retrieved chunks.
+  - `truncated` (bool): `true` when the model stopped at `CLAUDE_MAX_TOKENS` before finishing. The answer is incomplete, and since the model never reached its `SOURCES:` line, every retrieved passage is cited. Raise `CLAUDE_MAX_TOKENS` if this happens often.
   - `citations` (array): each citation references one document (`document_id`, `filename`) and one passage (`chunk_index`, `snippet`, `score`). `score` is a relevance value in `[0, 1]` from fusing the vector and keyword rankings: 1 means the passage ranked first in both. It orders citations within one answer and is not comparable across questions. The array may be empty when the answer is that the documents do not contain the information.
 
 - Empty corpus: if no documents are indexed, respond `200` with a friendly answer and empty citations:
@@ -192,7 +194,8 @@ Ask a question over the indexed corpus.
 ```json
 {
   "answer": "No documents have been indexed yet. Upload a document before asking a question.",
-  "citations": []
+  "citations": [],
+  "truncated": false
 }
 ```
 

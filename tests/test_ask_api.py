@@ -6,6 +6,7 @@ from app.config import Settings, get_settings
 from app.deps import get_claude_client, reset_store_caches
 from app.errors import ModelApiError, ModelRateLimitedError
 from app.main import app
+from app.services.claude_client import Completion
 from tests.conftest import upload_text_file
 
 
@@ -15,7 +16,7 @@ def test_ask_returns_answer_and_citations(client, mock_claude):
     resp = client.post("/ask", json={"question": "What is the refund policy?"})
     assert resp.status_code == 200
     body = resp.json()
-    assert body["answer"] == mock_claude.complete.return_value
+    assert body["answer"] == mock_claude.complete.return_value.text
     assert len(body["citations"]) >= 1
     citation = body["citations"][0]
     assert citation["filename"] == "handbook.md"
@@ -62,7 +63,7 @@ def test_citations_are_only_the_passages_the_answer_used(client, mock_claude):
 
     def answer(system, user):
         number = re.search(r'<passage number="(\d+)" source="refunds\.md"', user).group(1)
-        return f"Refunds are available within 30 days.\nSOURCES: {number}"
+        return Completion(f"Refunds are available within 30 days.\nSOURCES: {number}")
 
     mock_claude.complete.side_effect = answer
 
@@ -74,17 +75,37 @@ def test_citations_are_only_the_passages_the_answer_used(client, mock_claude):
 
 def test_an_answer_with_no_sources_has_no_citations(client, mock_claude):
     _two_documents(client)
-    mock_claude.complete.return_value = "The documents do not say.\nSOURCES: none"
+    mock_claude.complete.return_value = Completion("The documents do not say.\nSOURCES: none")
 
     body = client.post("/ask", json={"question": "What is the CEO's name?"}).json()
 
-    assert body == {"answer": "The documents do not say.", "citations": []}
+    assert body == {"answer": "The documents do not say.", "citations": [], "truncated": False}
+
+
+def test_an_answer_cut_off_at_max_tokens_is_flagged(client, mock_claude):
+    _two_documents(client)
+    mock_claude.complete.return_value = Completion("Refunds are available within", truncated=True)
+
+    body = client.post("/ask", json={"question": "What is the refund window?"}).json()
+
+    assert body["truncated"] is True
+    assert body["answer"] == "Refunds are available within"
+    assert len(body["citations"]) == 2
+
+
+def test_a_finished_answer_is_not_flagged(client, mock_claude):
+    _two_documents(client)
+    mock_claude.complete.return_value = Completion("Thirty days.\nSOURCES: 1")
+
+    body = client.post("/ask", json={"question": "What is the refund window?"}).json()
+
+    assert body["truncated"] is False
 
 
 def test_a_missing_or_bad_sources_line_keeps_every_passage(client, mock_claude):
     _two_documents(client)
     for reply in ("An answer without the line.", "An answer.\nSOURCES: 9"):
-        mock_claude.complete.return_value = reply
+        mock_claude.complete.return_value = Completion(reply)
         body = client.post("/ask", json={"question": "Refunds or greetings?"}).json()
         assert len(body["citations"]) == 2
         assert "SOURCES" not in body["answer"]

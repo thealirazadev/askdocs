@@ -106,7 +106,7 @@ System font stack: `-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helve
 
 The UI consumes the same JSON contract defined in `docs/api-contracts.md`. Design notes that shape the UI:
 
-- **Answer response** is `{ "answer": string, "citations": Citation[] }`. `answer` is plain text; render it as text (preserve line breaks), do not render as HTML. `citations` may be empty (e.g. when the answer is "not found in the documents"); the UI hides the Sources row when empty.
+- **Answer response** is `{ "answer": string, "citations": Citation[], "truncated": boolean }`. `answer` is plain text; render it as text (preserve line breaks), do not render as HTML. When `truncated` is true the UI adds a line saying the answer was cut off. `citations` may be empty (e.g. when the answer is "not found in the documents"); the UI hides the Sources row when empty.
 - **Citation** is `{ "document_id", "filename", "chunk_index", "snippet", "score" }`. The chip label is built from `filename` + `chunk_index`; `snippet` fills the expandable panel; `score` is available for optional ordering but is not shown by default.
 - **Empty-corpus** answers still return `200` with a friendly `answer` and empty `citations`; the UI shows them in the normal answer style, not as an error.
 - **Errors** always arrive as `{ "error": { "code", "message" } }` with a non-2xx status. The UI shows `error.message` verbatim in the relevant `role="alert"` region and keys any special handling (e.g. re-prompting for an API key on `unauthorized`) off `error.code`.

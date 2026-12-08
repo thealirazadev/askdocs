@@ -11,7 +11,7 @@ from app.errors import (
     ModelRateLimitedError,
     ModelTimeoutError,
 )
-from app.services.claude_client import MAX_TOKENS, ClaudeClient
+from app.services.claude_client import MAX_TOKENS, ClaudeClient, Completion
 
 
 def client_with(handler) -> ClaudeClient:
@@ -42,7 +42,7 @@ def test_complete_sends_one_request_and_joins_text_blocks():
             },
         )
 
-    assert client_with(handler).complete("system", "question") == "Thirty days."
+    assert client_with(handler).complete("system", "question") == Completion("Thirty days.")
     assert sent[0]["model"] == "claude-opus-5-5"
     assert sent[0]["max_tokens"] == MAX_TOKENS
     assert sent[0]["system"] == "system"
@@ -167,7 +167,7 @@ def test_transient_errors_are_retried_by_the_sdk():
 
     client = client_with(handler)
     client._client = client._client.with_options(max_retries=1)
-    assert client.complete("system", "question") == "Answer."
+    assert client.complete("system", "question").text == "Answer."
     assert len(calls) == 2
 
 
@@ -194,6 +194,7 @@ def test_truncated_output_is_flagged(caplog):
         return httpx.Response(200, json=_message(stop_reason="max_tokens"))
 
     with caplog.at_level(logging.INFO, logger="askdocs.model"):
-        client_with(handler).complete("system", "question")
+        completion = client_with(handler).complete("system", "question")
 
+    assert completion.truncated is True
     assert "model_output_truncated" in [r.getMessage() for r in caplog.records]

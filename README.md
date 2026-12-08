@@ -90,7 +90,7 @@ curl -X POST http://127.0.0.1:8000/ask \
   -H "Content-Type: application/json" \
   -d '{"question": "What did we decide about the release date?"}'
 # {"answer": "...", "citations": [{"document_id": "3f2a...", "filename": "notes.md",
-#   "chunk_index": 2, "snippet": "...", "score": 0.71}]}
+#   "chunk_index": 2, "snippet": "...", "score": 0.71}], "truncated": false}
 ```
 
 Add `-H "X-API-Key: $API_KEY"` to both when `API_KEY` is set.
@@ -133,7 +133,7 @@ Read from the environment or `.env` (see `app/config.py` and `.env.example`).
 | `POST` | `/documents` | key if set | Multipart upload of one `.txt`, `.md`, or `.pdf` file. `201` with id and chunk count, or `200` with the existing document and `"duplicate": true` if the same bytes are already indexed. |
 | `GET` | `/documents` | key if set | Indexed documents, newest first. |
 | `DELETE` | `/documents/{document_id}` | key if set | Removes the document and its chunks. `204`, or `404` if unknown. |
-| `POST` | `/ask` | key if set | `{"question": str, "top_k": int?}` (question 1 to 2000 chars, `top_k` 1 to 20). Returns `answer` and `citations`. |
+| `POST` | `/ask` | key if set | `{"question": str, "top_k": int?}` (question 1 to 2000 chars, `top_k` 1 to 20). Returns `answer`, `citations` and `truncated` (the answer hit `CLAUDE_MAX_TOKENS`). |
 | `GET` | `/` | open | Web UI (static assets under `/web`). |
 
 Request and response bodies and every error code are specified in

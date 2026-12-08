@@ -12,6 +12,7 @@ JSON log.
 
 import logging
 import time
+from dataclasses import dataclass
 
 import anthropic
 
@@ -31,6 +32,14 @@ DEFAULT_MAX_RETRIES = 2
 _OVERLOADED_STATUS = 529
 
 
+@dataclass(frozen=True)
+class Completion:
+    """The model's text, and whether it stopped at max_tokens instead of finishing."""
+
+    text: str
+    truncated: bool = False
+
+
 class ClaudeClient:
     def __init__(
         self,
@@ -48,7 +57,7 @@ class ClaudeClient:
         self._model = model
         self._max_tokens = max_tokens
 
-    def complete(self, system: str, user_message: str) -> str:
+    def complete(self, system: str, user_message: str) -> Completion:
         if not self._configured:
             raise ModelNotConfiguredError(
                 "No model API key is configured. Set ANTHROPIC_API_KEY and restart the server."
@@ -74,11 +83,13 @@ class ClaudeClient:
             "duration_ms": round((time.monotonic() - start) * 1000, 2),
         }
         logger.info("model_call", extra=fields)
-        if stop_reason == "max_tokens":
+        truncated = stop_reason == "max_tokens"
+        if truncated:
             logger.warning("model_output_truncated", extra=fields)
-        return "".join(
+        text = "".join(
             block.text for block in response.content if getattr(block, "type", None) == "text"
         )
+        return Completion(text=text, truncated=truncated)
 
 
 def _translate(exc: anthropic.APIError) -> ModelApiError:

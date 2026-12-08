@@ -27,3 +27,4 @@ class Citation(BaseModel):
 class AskResponse(BaseModel):
     answer: str
     citations: list[Citation]
+    truncated: bool = False

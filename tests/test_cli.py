@@ -113,6 +113,16 @@ def test_cmd_ask_prints_answer_and_citations(capsys):
     assert "a.txt" in out
 
 
+def test_cmd_ask_says_when_the_answer_was_cut_off(capsys):
+    def handler(request):
+        return httpx.Response(
+            200, json={"answer": "Refunds are", "citations": [], "truncated": True}
+        )
+
+    cmd_ask(_mock_client(handler), "What is the refund window?")
+    assert "cut off" in capsys.readouterr().out
+
+
 def test_cmd_ask_raises_on_error_response():
     def handler(request):
         return httpx.Response(422, json={"error": {"code": "validation_error", "message": "bad"}})

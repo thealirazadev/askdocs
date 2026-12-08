@@ -5,6 +5,7 @@ from app.deps import get_metadata_store, get_vector_store, reset_store_caches
 from app.main import app
 from app.services.answering import fuse
 from app.services.chunking import Chunk
+from app.services.claude_client import Completion
 from app.services.metadata import MetadataStore
 from app.services.vectorstore import VectorStore
 from tests.conftest import upload_text_file
@@ -79,7 +80,7 @@ def test_deleting_a_document_removes_it_from_keyword_search(tmp_data_dir):
 def test_ask_cites_a_keyword_match_that_vector_search_missed(client, mock_claude, monkeypatch):
     upload_text_file(client, "runbook.md", "Restart the worker when ERR_4417 appears twice.")
     monkeypatch.setattr(VectorStore, "query", lambda self, question, top_k: [])
-    mock_claude.complete.return_value = "Restart the worker.\nSOURCES: 1"
+    mock_claude.complete.return_value = Completion("Restart the worker.\nSOURCES: 1")
 
     response = client.post("/ask", json={"question": "What fixes ERR_4417?"})
 
