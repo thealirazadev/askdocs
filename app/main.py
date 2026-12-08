@@ -6,6 +6,7 @@ from fastapi import FastAPI
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
+from app.body_limit import MULTIPART_OVERHEAD_BYTES, UploadBodyLimitMiddleware
 from app.config import get_settings
 from app.errors import register_exception_handlers
 from app.logging import RequestIdMiddleware, configure_logging
@@ -15,6 +16,12 @@ settings = get_settings()
 configure_logging(settings.log_level)
 
 app = FastAPI(title="askdocs")
+app.add_middleware(
+    UploadBodyLimitMiddleware,
+    path="/documents",
+    max_body_bytes=settings.max_upload_mb * 1024 * 1024 + MULTIPART_OVERHEAD_BYTES,
+)
+# Added last, so it runs outermost and its request id covers every response, a 413 included.
 app.add_middleware(RequestIdMiddleware)
 register_exception_handlers(app)
 
