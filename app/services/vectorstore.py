@@ -7,6 +7,9 @@ only through this module; routers and other services must not import chromadb di
 from pathlib import Path
 
 import chromadb
+from chromadb.config import Settings as ChromaSettings
+from chromadb.telemetry.product import ProductTelemetryClient, ProductTelemetryEvent
+from overrides import override
 
 from app.errors import VectorStoreError
 from app.services.chunking import Chunk
@@ -20,12 +23,35 @@ COLLECTION_NAME = "askdocs_chunks"
 MAX_ADD_BATCH = 2000
 
 
+class _NoTelemetry(ProductTelemetryClient):
+    """Drops Chroma's usage events.
+
+    Chroma reports usage to its telemetry service unless told not to, and a local service should
+    make no network calls beyond the ones it documents. Turning anonymized_telemetry off is not
+    enough on its own: Chroma still calls its telemetry client on every start and collection
+    operation, and with the locked posthog release each call logs an ERROR line.
+    """
+
+    @override
+    def capture(self, event: ProductTelemetryEvent) -> None:
+        return None
+
+
+_CHROMA_SETTINGS = ChromaSettings(
+    anonymized_telemetry=False,
+    chroma_product_telemetry_impl=f"{__name__}._NoTelemetry",
+    chroma_telemetry_impl=f"{__name__}._NoTelemetry",
+)
+
+
 class VectorStore:
     def __init__(self, data_dir: str, embedding_model: str = ""):
         chroma_dir = Path(data_dir) / "chroma"
         chroma_dir.mkdir(parents=True, exist_ok=True)
         try:
-            self._client = chromadb.PersistentClient(path=str(chroma_dir))
+            self._client = chromadb.PersistentClient(
+                path=str(chroma_dir), settings=_CHROMA_SETTINGS
+            )
             self._embedding_function = build_embedding_function(embedding_model)
             self._collection = self._client.get_or_create_collection(
                 COLLECTION_NAME, embedding_function=self._embedding_function

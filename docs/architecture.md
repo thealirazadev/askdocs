@@ -163,6 +163,7 @@ Nothing is stored outside `DATA_DIR` except transient in-request buffers. `DATA_
 External dependencies:
 - Anthropic Claude API (network, requires `ANTHROPIC_API_KEY`) - answer composition.
 - Local embedding model download - the Chroma default embedding function downloads `all-MiniLM-L6-v2` on first use and caches it; first run needs network access for that one-time download.
+- Nothing else. Chroma's usage telemetry is switched off when the vector store opens.
 
 Environment variables (see `.env.example`):
 
