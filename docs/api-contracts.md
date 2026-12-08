@@ -95,7 +95,9 @@ Upload and index a document. `multipart/form-data`.
   Documents indexed before content hashing was added are not matched.
 - Errors:
   - `415 unsupported_file_type` - extension/content type not allowed.
-  - `413 file_too_large` - exceeds the size limit.
+  - `413 file_too_large` - exceeds the size limit. A body whose Content-Length (or whose bytes
+    received so far) passes the limit plus 64 KB of multipart framing is refused before it is
+    read, and before the API key is checked.
   - `400 empty_document` - no extractable text (e.g. an image-only PDF).
   - `422 extraction_failed` - file could not be parsed.
   - `503 embedding_failed` / `503 vector_store_error` - indexing failed; no partial document is left listed as `indexed`.

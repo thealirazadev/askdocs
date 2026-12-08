@@ -16,7 +16,10 @@ steps to reproduce. You should get a reply within 72 hours.
 - The optional `X-API-Key` check on data routes uses a constant-time comparison, and the key
   and header value are never logged.
 - Uploads are limited to `.txt`, `.md`, and `.pdf` files, and the size limit (10 MB by default,
-  `MAX_UPLOAD_MB`) is enforced while the file is read, so oversized bodies are rejected early.
+  `MAX_UPLOAD_MB`) is enforced while the body is read: a `POST /documents` whose Content-Length,
+  or whose bytes received so far, pass the limit plus 64 KB of multipart framing is refused with
+  `413 file_too_large` before the rest is read or the API key is checked, so no client can make
+  the server spool an unbounded body to disk.
 - PDFs are also capped after decompression, because a few kilobytes of compressed PDF can expand
   into hundreds of megabytes of text: more than 2000 pages, more than 10 million extracted
   characters, or tripping pypdf's own stream limits is rejected with `413 file_too_large`.
