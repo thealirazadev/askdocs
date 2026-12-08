@@ -55,7 +55,15 @@ flowchart LR
   downloaded once on first use. `EMBEDDING_MODEL` can point at a sentence-transformers model
   instead; changing it after indexing requires re-uploading documents.
 - **Auth.** Off by default. When `API_KEY` is set, every documents and ask route requires a matching
-  `X-API-Key` header, compared in constant time. `GET /health` and the web UI stay open.
+  `X-API-Key` header, compared in constant time. `GET /health` and the web UI stay open. With no
+  `API_KEY`, the server logs a warning at startup that the data routes are open.
+- **Access model: one shared key, no per-user access.** askdocs keeps a single collection of
+  documents and checks a single key. Everyone who has that key (or, with no key set, everyone who
+  can reach the server) can list, upload and delete every document and ask questions over all of
+  them. There are no user accounts, roles, per-document permissions or per-client keys, and
+  rotating the key means changing `API_KEY` for every client at once. To keep groups' documents
+  apart, run a separate instance with its own `DATA_DIR` and `API_KEY` for each group, and put
+  the server behind your own authenticating proxy if it needs per-person sign-in.
 - **Errors.** Every non-2xx response is `{"error": {"code": "...", "message": "..."}}` with a stable
   snake_case code (`unsupported_file_type`, `file_too_large`, `model_rate_limited`, ...). Stack traces
   go to the JSON log, never to the client. Every response, a `500` included, carries an
@@ -121,7 +129,7 @@ Read from the environment or `.env` (see `app/config.py` and `.env.example`).
 | `CLAUDE_MAX_RETRIES` | `2` | Retries on connection errors, 429, and 5xx, with exponential backoff and `Retry-After`. |
 | `CLAUDE_MAX_TOKENS` | `1024` | Cap on answer length. A reply cut off at the cap is logged as `model_output_truncated`. |
 | `EMBEDDING_MODEL` | (empty) | sentence-transformers model to use instead of the bundled MiniLM. Requires the `sentence-transformers` package. |
-| `API_KEY` | (empty) | When set, data routes require a matching `X-API-Key` header. |
+| `API_KEY` | (empty) | When set, data routes require a matching `X-API-Key` header. One key shared by all clients; see the access model above. |
 | `MAX_UPLOAD_MB` | `10` | Upload size limit, checked before extraction. Cap request size in a reverse proxy too if the service is exposed. |
 | `TOP_K` | `5` | Passages retrieved per question when the request does not set `top_k`. |
 | `LOG_LEVEL` | `INFO` | Level for the JSON logger. |
