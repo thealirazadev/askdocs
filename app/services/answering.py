@@ -61,6 +61,7 @@ class Citation:
 class AnswerResult:
     answer: str
     citations: list[Citation]
+    truncated: bool = False
 
 
 def answer_question(
@@ -87,9 +88,8 @@ def answer_question(
     if not hits:
         return AnswerResult(answer=NO_PASSAGES_ANSWER, citations=[])
 
-    answer_text, used = _split_sources(
-        claude_client.complete(SYSTEM_PROMPT, build_user_message(question, hits)), len(hits)
-    )
+    completion = claude_client.complete(SYSTEM_PROMPT, build_user_message(question, hits))
+    answer_text, used = _split_sources(completion.text, len(hits))
     if used is not None:
         hits = [hit for i, hit in enumerate(hits, start=1) if i in used]
 
@@ -103,7 +103,9 @@ def answer_question(
         )
         for hit in hits
     ]
-    return AnswerResult(answer=answer_text, citations=citations)
+    # An answer cut off at max_tokens loses its SOURCES line, so every retrieved passage is cited;
+    # the flag tells the caller the answer is incomplete instead of passing it off as whole.
+    return AnswerResult(answer=answer_text, citations=citations, truncated=completion.truncated)
 
 
 def fuse(rankings: list[list[dict]], top_k: int) -> list[dict]:

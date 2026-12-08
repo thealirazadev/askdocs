@@ -170,10 +170,14 @@
     }
   });
 
-  function showAnswer({ answer, citations, error }) {
+  function showAnswer({ answer, citations, truncated, error }) {
     answerCard.hidden = false;
     answerError.textContent = error || "";
-    answerText.textContent = error ? "" : answer;
+    answerText.textContent = error
+      ? ""
+      : truncated
+        ? `${answer}\n\n(The answer was cut off at the length limit.)`
+        : answer;
     citationsEl.innerHTML = "";
     citationSnippet.hidden = true;
 

@@ -26,4 +26,5 @@ def ask(
     return AskResponse(
         answer=result.answer,
         citations=[Citation(**vars(c)) for c in result.citations],
+        truncated=result.truncated,
     )

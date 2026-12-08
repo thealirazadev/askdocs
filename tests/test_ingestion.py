@@ -14,6 +14,7 @@ from app.main import app
 from app.routers import documents as documents_router
 from app.services.answering import NO_PASSAGES_ANSWER
 from app.services.chunking import chunk_text
+from app.services.claude_client import Completion
 from app.services.metadata import MetadataStore
 from tests.conftest import upload_text_file
 
@@ -114,7 +115,7 @@ def test_orphaned_chunks_are_never_cited(client, tmp_data_dir, mock_claude):
     _vector_store(tmp_data_dir).add_chunks(
         "orphan", "ghost.txt", chunk_text("The release ships in March, says the ghost.")
     )
-    mock_claude.complete.return_value = "It ships in March.\nSOURCES: 1, 2"
+    mock_claude.complete.return_value = Completion("It ships in March.\nSOURCES: 1, 2")
 
     body = client.post("/ask", json={"question": "When does the release ship?"}).json()
 
@@ -130,7 +131,7 @@ def test_only_orphaned_hits_skip_the_model(client, tmp_data_dir, mock_claude):
 
     body = client.post("/ask", json={"question": "When does the release ship?", "top_k": 1}).json()
 
-    assert body == {"answer": NO_PASSAGES_ANSWER, "citations": []}
+    assert body == {"answer": NO_PASSAGES_ANSWER, "citations": [], "truncated": False}
     mock_claude.complete.assert_not_called()
 
 

@@ -9,6 +9,7 @@ from app.config import Settings, get_settings
 from app.deps import reset_store_caches
 from app.main import app
 from app.routers.ask import get_claude_client
+from app.services.claude_client import Completion
 
 
 @pytest.fixture
@@ -19,7 +20,9 @@ def tmp_data_dir(tmp_path):
 @pytest.fixture
 def mock_claude():
     client = MagicMock()
-    client.complete.return_value = "This is a mocked answer grounded in the retrieved passages."
+    client.complete.return_value = Completion(
+        "This is a mocked answer grounded in the retrieved passages."
+    )
     return client
 
 
