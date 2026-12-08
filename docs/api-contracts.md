@@ -49,6 +49,8 @@ Defined `code` values and typical HTTP status:
 | `model_rate_limited`   | 503    | Claude API rate-limited or overloaded after retries; `Retry-After` set when upstream sent one. |
 | `model_timeout`        | 504    | Claude API did not answer within `CLAUDE_TIMEOUT_SECONDS` after retries. |
 | `model_not_configured` | 503    | `ANTHROPIC_API_KEY` is empty; no request was sent.  |
+| `method_not_allowed`   | 405    | Route exists but not for this method; `Allow` lists the methods it takes. |
+| `bad_request`          | 400    | Body could not be parsed (for example a broken multipart upload). |
 | `internal_error`       | 500    | Unhandled server error.                             |
 
 Stack traces, file paths, SQL, and secrets never appear in `message`.
