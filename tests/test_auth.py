@@ -61,3 +61,45 @@ def test_ask_requires_key(auth_client):
 def test_ask_with_correct_key_succeeds(auth_client):
     resp = auth_client.post("/ask", json={"question": "hello"}, headers={"X-API-Key": "secret-key"})
     assert resp.status_code == 200
+
+
+def _start_app(tmp_path, api_key: str) -> list[dict]:
+    """Import the app in a fresh interpreter and return its JSON log lines."""
+    import json
+    import os
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    repo = Path(__file__).resolve().parent.parent
+    env = {
+        **os.environ,
+        "PYTHONPATH": str(repo),
+        "API_KEY": api_key,
+        "DATA_DIR": str(tmp_path / "data"),
+        "ANTHROPIC_API_KEY": "",
+    }
+    # cwd=tmp_path: no .env file is read from the repository.
+    result = subprocess.run(
+        [sys.executable, "-c", "import app.main"],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=120,
+    )
+    return [json.loads(line) for line in result.stdout.splitlines() if line.strip()]
+
+
+def test_startup_warns_when_data_routes_are_open(tmp_path):
+    lines = _start_app(tmp_path, api_key="")
+    warnings = [line for line in lines if line["level"] == "WARNING"]
+    assert len(warnings) == 1
+    assert "API_KEY is not set" in warnings[0]["message"]
+
+
+def test_startup_is_quiet_when_api_key_is_set(tmp_path):
+    lines = _start_app(tmp_path, api_key="secret-key")
+    assert [line for line in lines if line["level"] == "WARNING"] == []
+    assert "secret-key" not in str(lines)

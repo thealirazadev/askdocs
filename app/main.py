@@ -1,5 +1,6 @@
 """FastAPI application factory: routers, exception handlers, logging middleware, static web UI."""
 
+import logging
 from pathlib import Path
 
 from fastapi import FastAPI
@@ -14,6 +15,13 @@ from app.routers import ask, documents, health
 
 settings = get_settings()
 configure_logging(settings.log_level)
+if not settings.api_key:
+    # One shared key is the only access control; without it, anyone who can reach
+    # the server can read, upload, delete and ask over every document.
+    logging.getLogger("askdocs").warning(
+        "API_KEY is not set: the documents and ask routes are open to anyone who can "
+        "reach this server. Set API_KEY before exposing it beyond localhost."
+    )
 
 app = FastAPI(title="askdocs")
 app.add_middleware(

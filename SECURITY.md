@@ -14,7 +14,9 @@ steps to reproduce. You should get a reply within 72 hours.
 ## How askdocs protects documents and keys
 
 - The optional `X-API-Key` check on data routes uses a constant-time comparison, and the key
-  and header value are never logged.
+  and header value are never logged. It is one key shared by every client, not per-user access:
+  anyone holding it can read and delete every document. Run one instance per group that must
+  not see each other's documents. With no key set, the server warns at startup.
 - Uploads are limited to `.txt`, `.md`, and `.pdf` files, and the size limit (10 MB by default,
   `MAX_UPLOAD_MB`) is enforced while the body is read: a `POST /documents` whose Content-Length,
   or whose bytes received so far, pass the limit plus 64 KB of multipart framing is refused with

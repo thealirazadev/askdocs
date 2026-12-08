@@ -3,6 +3,9 @@
 ## Unreleased
 
 ### Added
+- A startup warning when `API_KEY` is not set, since the documents and ask routes are then open to
+  anyone who can reach the server. The README now states the access model plainly: one shared
+  key, no per-user access.
 - Hybrid retrieval: `/ask` fuses Chroma vector search with BM25 keyword search over a SQLite FTS5
   index by reciprocal rank, so exact codes, identifiers, and names are found. Existing documents
   are indexed from Chroma on startup. Citation `score` is now the fused rank score.
