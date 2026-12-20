@@ -25,6 +25,13 @@
 - MIT license file.
 
 ### Fixed
+- An `X-API-Key` header with a non-ASCII byte is answered with `401 unauthorized` instead of a
+  `500`.
+- A bad `ASKDOCS_TIMEOUT` or `--timeout` (not a number, zero, negative, or infinite) is reported
+  by the CLI as a usage error before any request is sent. A non-numeric value used to crash
+  with a traceback.
+- `/ask` no longer says no documents are indexed when documents are indexed but no passage was
+  retrieved.
 - Uploads no longer block the server while they are extracted and embedded; the work runs in a
   worker thread, so other requests, `/health` included, are answered meanwhile.
 - A failed upload no longer leaves searchable chunks behind: chunks written before the failure

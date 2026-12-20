@@ -1,10 +1,11 @@
 """Small CLI client for askdocs: add, list, delete, ask over HTTP.
 
 Talks to a running askdocs server; no direct access to the stores. Base URL and API key come
-from CLI flags or environment variables (ASKDOCS_URL, ASKDOCS_API_KEY).
+from CLI flags or environment variables (ASKDOCS_URL, ASKDOCS_API_KEY, ASKDOCS_TIMEOUT).
 """
 
 import argparse
+import math
 import os
 import sys
 
@@ -16,6 +17,17 @@ DEFAULT_BASE_URL = "http://127.0.0.1:8000"
 # up to three attempts with backoff, and a large PDF takes a while to index. Waiting less than
 # that makes the CLI report a timeout for a request the server is still working on.
 DEFAULT_TIMEOUT_SECONDS = 300.0
+
+
+def _timeout_seconds(raw: str) -> float:
+    """Parse --timeout or ASKDOCS_TIMEOUT as a positive, finite number of seconds."""
+    try:
+        value = float(raw)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"invalid number of seconds: {raw!r}") from None
+    if not math.isfinite(value) or value <= 0:
+        raise argparse.ArgumentTypeError(f"must be a positive number of seconds: {raw!r}")
+    return value
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -33,8 +45,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     parser.add_argument(
         "--timeout",
-        type=float,
-        default=float(os.environ.get("ASKDOCS_TIMEOUT", DEFAULT_TIMEOUT_SECONDS)),
+        type=_timeout_seconds,
+        # A string default goes through the type check too, so a bad ASKDOCS_TIMEOUT is reported
+        # as a usage error instead of a traceback.
+        default=os.environ.get("ASKDOCS_TIMEOUT", str(DEFAULT_TIMEOUT_SECONDS)),
         help="Seconds to wait for the server (default: %(default)s, or ASKDOCS_TIMEOUT).",
     )
 
