@@ -88,9 +88,13 @@ def require_api_key(
 ) -> None:
     """Enforce X-API-Key on data routes when API_KEY is configured; open when unset.
 
-    Comparison is constant-time. Never logs the key or the header value.
+    Comparison is constant-time. Never logs the key or the header value. Both sides are compared
+    as bytes: compare_digest raises TypeError on a str with non-ASCII characters, which a header
+    can carry, and that would answer a wrong key with a 500 instead of a 401.
     """
     if not settings.api_key:
         return
-    if not x_api_key or not hmac.compare_digest(x_api_key, settings.api_key):
+    if not x_api_key or not hmac.compare_digest(
+        x_api_key.encode("utf-8"), settings.api_key.encode("utf-8")
+    ):
         raise UnauthorizedError("Missing or invalid API key.")

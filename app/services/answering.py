@@ -79,7 +79,8 @@ def answer_question(
         [vector_store.query(question, pool), metadata_store.search_chunks(question, pool)], top_k
     )
     if not hits:
-        return AnswerResult(answer=EMPTY_CORPUS_ANSWER, citations=[])
+        # Documents are indexed, so "nothing indexed yet" would be wrong here.
+        return AnswerResult(answer=NO_PASSAGES_ANSWER, citations=[])
 
     # Chunks whose document has no metadata row (left by an interrupted upload, or a delete that
     # failed halfway) would be cited with an id the API can neither list nor delete.

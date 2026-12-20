@@ -22,6 +22,17 @@ def test_parser_waits_longer_than_the_server_may_spend_on_a_question(monkeypatch
     assert build_parser().parse_args(["--timeout", "5", "list"]).timeout == 5
 
 
+@pytest.mark.parametrize("value", ["abc", "0", "-1", "nan", "inf"])
+def test_parser_rejects_a_bad_timeout(monkeypatch, value):
+    with pytest.raises(SystemExit) as flag:
+        build_parser().parse_args(["--timeout", value, "list"])
+    assert flag.value.code == 2
+    monkeypatch.setenv("ASKDOCS_TIMEOUT", value)
+    with pytest.raises(SystemExit) as env:
+        build_parser().parse_args(["list"])
+    assert env.value.code == 2
+
+
 def test_parser_add_requires_path():
     parser = build_parser()
     args = parser.parse_args(["add", "notes.txt"])

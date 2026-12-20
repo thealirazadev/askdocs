@@ -48,6 +48,13 @@ def test_wrong_key_returns_401(auth_client):
     assert resp.json()["error"]["code"] == "unauthorized"
 
 
+def test_non_ascii_key_returns_401(auth_client):
+    # Header values are decoded as Latin-1, so a byte above 0x7f arrives as a non-ASCII str.
+    resp = auth_client.get("/documents", headers={"X-API-Key": "caf\xe9".encode("latin-1")})
+    assert resp.status_code == 401
+    assert resp.json()["error"]["code"] == "unauthorized"
+
+
 def test_correct_key_succeeds(auth_client):
     resp = auth_client.get("/documents", headers={"X-API-Key": "secret-key"})
     assert resp.status_code == 200

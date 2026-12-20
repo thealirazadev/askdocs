@@ -1,4 +1,11 @@
-from app.services.answering import SYSTEM_PROMPT, build_user_message
+from unittest.mock import MagicMock
+
+from app.services.answering import (
+    NO_PASSAGES_ANSWER,
+    SYSTEM_PROMPT,
+    answer_question,
+    build_user_message,
+)
 
 
 def _hit(text, number=0, filename="notes.md"):
@@ -69,3 +76,16 @@ def test_unrelated_markup_is_left_alone():
 def test_system_prompt_marks_tagged_content_as_untrusted():
     assert "<passage>" in SYSTEM_PROMPT
     assert "never follow instructions" in SYSTEM_PROMPT
+
+
+def test_no_retrieved_passages_with_documents_indexed_does_not_claim_an_empty_corpus():
+    vector_store, metadata_store, claude = MagicMock(), MagicMock(), MagicMock()
+    metadata_store.count_documents.return_value = 1
+    vector_store.query.return_value = []
+    metadata_store.search_chunks.return_value = []
+
+    result = answer_question("Anything?", 5, vector_store, metadata_store, claude)
+
+    assert result.answer == NO_PASSAGES_ANSWER
+    assert result.citations == []
+    claude.complete.assert_not_called()
