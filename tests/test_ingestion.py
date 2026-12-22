@@ -124,10 +124,26 @@ def test_orphaned_chunks_are_never_cited(client, tmp_data_dir, mock_claude):
     assert "ghost.txt" not in prompt
 
 
-def test_only_orphaned_hits_skip_the_model(client, tmp_data_dir, mock_claude):
+def test_orphaned_chunks_do_not_take_a_real_passages_slot(client, tmp_data_dir, mock_claude):
     upload_text_file(client, "real.txt", "Lunch menu: soup.")
     store = _vector_store(tmp_data_dir)
     store.add_chunks("orphan", "ghost.txt", chunk_text("The release ships in March."))
+    mock_claude.complete.return_value = Completion("Soup.\nSOURCES: 1")
+
+    body = client.post("/ask", json={"question": "When does the release ship?", "top_k": 1}).json()
+
+    assert [c["filename"] for c in body["citations"]] == ["real.txt"]
+    assert "ghost.txt" not in mock_claude.complete.call_args.args[1]
+
+
+def test_only_orphaned_hits_skip_the_model(client, tmp_data_dir, mock_claude, monkeypatch):
+    upload_text_file(client, "real.txt", "Lunch menu: soup.")
+    store = _vector_store(tmp_data_dir)
+    store.add_chunks("orphan", "ghost.txt", chunk_text("The release ships in March."))
+    real_query = store.query
+    monkeypatch.setattr(
+        store, "query", lambda q, k: [h for h in real_query(q, k) if h["filename"] == "ghost.txt"]
+    )
 
     body = client.post("/ask", json={"question": "When does the release ship?", "top_k": 1}).json()
 

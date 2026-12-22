@@ -26,8 +26,8 @@ askdocs is a single FastAPI process. HTTP requests hit thin routers that delegat
                               |
    ask     ->  vector search      (services/vectorstore.py: query, embeds the question)
            ->  keyword search     (services/metadata.py: search_chunks, BM25 over FTS5)
-           ->  fuse by rank, keep top-k (services/answering.py: fuse)
            ->  drop chunks of unknown documents (services/metadata.py: indexed_ids)
+           ->  fuse by rank, keep top-k (services/answering.py: fuse)
            ->  compose answer + citations (services/answering.py -> Claude API)
                               |
                  200 {answer, citations[]}

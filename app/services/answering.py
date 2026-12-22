@@ -75,18 +75,14 @@ def answer_question(
         return AnswerResult(answer=EMPTY_CORPUS_ANSWER, citations=[])
 
     pool = max(top_k, CANDIDATES)
-    hits = fuse(
-        [vector_store.query(question, pool), metadata_store.search_chunks(question, pool)], top_k
-    )
+    rankings = [vector_store.query(question, pool), metadata_store.search_chunks(question, pool)]
+    # Chunks whose document has no metadata row (left by an interrupted upload, or a delete that
+    # failed halfway) would be cited with an id the API can neither list nor delete. They are
+    # dropped before fusion, so they cannot take a top_k slot from a real passage either.
+    known = metadata_store.indexed_ids({hit["document_id"] for hits in rankings for hit in hits})
+    hits = fuse([[hit for hit in hits if hit["document_id"] in known] for hits in rankings], top_k)
     if not hits:
         # Documents are indexed, so "nothing indexed yet" would be wrong here.
-        return AnswerResult(answer=NO_PASSAGES_ANSWER, citations=[])
-
-    # Chunks whose document has no metadata row (left by an interrupted upload, or a delete that
-    # failed halfway) would be cited with an id the API can neither list nor delete.
-    known = metadata_store.indexed_ids({hit["document_id"] for hit in hits})
-    hits = [hit for hit in hits if hit["document_id"] in known]
-    if not hits:
         return AnswerResult(answer=NO_PASSAGES_ANSWER, citations=[])
 
     completion = claude_client.complete(SYSTEM_PROMPT, build_user_message(question, hits))

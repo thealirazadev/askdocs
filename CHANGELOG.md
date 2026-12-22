@@ -25,6 +25,8 @@
 - MIT license file.
 
 ### Fixed
+- Chunks left behind by a failed upload or delete are dropped before the top-k cut instead of
+  after it, so they no longer push a real passage out of the answer.
 - `TOP_K` and `MAX_UPLOAD_MB` below 1 are refused at startup. `TOP_K=0` answered every question
   as if the documents held no answer, and `MAX_UPLOAD_MB=0` refused every upload.
 - Concurrent first requests after startup no longer fail with a 500 while opening a fresh
