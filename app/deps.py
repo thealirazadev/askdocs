@@ -4,9 +4,14 @@ Store instances are cached by data_dir (and, for the vector store, embedding_mod
 via functools.lru_cache on a zero-arg call, so that the FastAPI dependency-override mechanism
 used in tests (overriding get_settings) is honored: each distinct data_dir gets its own
 singleton. These caches are the only module-level mutable state (see docs/decisions.md).
+
+Sync dependencies run in worker threads, so the first requests after startup can arrive
+together. Stores are built under a lock: two MetadataStores opening a fresh database at once race
+each other's migrations and fail, and two VectorStores would each backfill the keyword index.
 """
 
 import hmac
+import threading
 
 from fastapi import Depends, Header
 
@@ -19,13 +24,17 @@ from app.services.vectorstore import VectorStore
 _metadata_stores: dict[str, MetadataStore] = {}
 _vector_stores: dict[tuple[str, str], VectorStore] = {}
 _claude_clients: dict[tuple, ClaudeClient] = {}
+_stores_lock = threading.RLock()
 
 
 def get_metadata_store(settings: Settings = Depends(get_settings)) -> MetadataStore:
     store = _metadata_stores.get(settings.data_dir)
     if store is None:
-        store = MetadataStore(settings.data_dir)
-        _metadata_stores[settings.data_dir] = store
+        with _stores_lock:
+            store = _metadata_stores.get(settings.data_dir)
+            if store is None:
+                store = MetadataStore(settings.data_dir)
+                _metadata_stores[settings.data_dir] = store
     return store
 
 
@@ -33,9 +42,12 @@ def get_vector_store(settings: Settings = Depends(get_settings)) -> VectorStore:
     key = (settings.data_dir, settings.embedding_model)
     store = _vector_stores.get(key)
     if store is None:
-        store = VectorStore(settings.data_dir, settings.embedding_model)
-        _backfill_keyword_index(store, get_metadata_store(settings))
-        _vector_stores[key] = store
+        with _stores_lock:
+            store = _vector_stores.get(key)
+            if store is None:
+                store = VectorStore(settings.data_dir, settings.embedding_model)
+                _backfill_keyword_index(store, get_metadata_store(settings))
+                _vector_stores[key] = store
     return store
 
 

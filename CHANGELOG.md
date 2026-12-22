@@ -25,6 +25,9 @@
 - MIT license file.
 
 ### Fixed
+- Concurrent first requests after startup no longer fail with a 500 while opening a fresh
+  data directory: the stores are built once under a lock, so two connections no longer race
+  the SQLite migrations, and the keyword index backfill runs once.
 - An `X-API-Key` header with a non-ASCII byte is answered with `401 unauthorized` instead of a
   `500`.
 - A bad `ASKDOCS_TIMEOUT` or `--timeout` (not a number, zero, negative, or infinite) is reported
