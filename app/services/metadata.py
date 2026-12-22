@@ -43,26 +43,45 @@ class MetadataStore:
         self._run_migrations()
 
     def _run_migrations(self) -> None:
-        with self._lock, self._conn:
+        """Apply pending migrations in one write transaction.
+
+        executescript() commits before it runs, so a migration run through it applied statement by
+        statement: one that failed halfway, or a process killed before its version was recorded,
+        left the schema changed but the migration unrecorded, and every later start failed running
+        it again. Statements are run one at a time inside BEGIN IMMEDIATE instead, and the applied
+        versions are read after taking the write lock, so a second process opening the same fresh
+        database waits and then finds nothing left to do.
+        """
+        with self._lock:
+            previous = self._conn.isolation_level
+            self._conn.isolation_level = None  # transactions are managed explicitly below
+            try:
+                self._conn.execute("BEGIN IMMEDIATE")
+                try:
+                    self._apply_pending_migrations()
+                except BaseException:
+                    self._conn.execute("ROLLBACK")
+                    raise
+                self._conn.execute("COMMIT")
+            finally:
+                self._conn.isolation_level = previous
+
+    def _apply_pending_migrations(self) -> None:
+        self._conn.execute(
+            "CREATE TABLE IF NOT EXISTS schema_migrations ("
+            "version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)"
+        )
+        applied = {row[0] for row in self._conn.execute("SELECT version FROM schema_migrations")}
+        for path in sorted(_MIGRATIONS_DIR.glob("*.sql")):
+            version = int(path.name.split("_", 1)[0])
+            if version in applied:
+                continue
+            for statement in _statements(path.read_text(encoding="utf-8")):
+                self._conn.execute(statement)
             self._conn.execute(
-                "CREATE TABLE IF NOT EXISTS schema_migrations ("
-                "version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)"
+                "INSERT INTO schema_migrations (version, applied_at) VALUES (?, datetime('now'))",
+                (version,),
             )
-            applied = {
-                row[0] for row in self._conn.execute("SELECT version FROM schema_migrations")
-            }
-            migration_files = sorted(_MIGRATIONS_DIR.glob("*.sql"))
-            for path in migration_files:
-                version = int(path.name.split("_", 1)[0])
-                if version in applied:
-                    continue
-                sql = path.read_text()
-                self._conn.executescript(sql)
-                self._conn.execute(
-                    "INSERT INTO schema_migrations (version, applied_at) "
-                    "VALUES (?, datetime('now'))",
-                    (version,),
-                )
 
     def insert_document(
         self,
@@ -192,3 +211,28 @@ class MetadataStore:
         with self._lock:
             cursor = self._conn.execute("SELECT COUNT(*) FROM documents WHERE status = 'indexed'")
             return cursor.fetchone()[0]
+
+
+def _statements(script: str) -> list[str]:
+    """Split a migration into complete SQL statements, keeping semicolons inside strings, comments
+    and trigger bodies where they belong."""
+    statements: list[str] = []
+    pending = ""
+    for piece in script.split(";"):
+        pending += piece + ";"
+        if sqlite3.complete_statement(pending):
+            if _has_sql(pending):
+                statements.append(pending)
+            pending = ""
+    if _has_sql(pending.removesuffix(";")):
+        statements.append(pending.removesuffix(";"))
+    return statements
+
+
+def _has_sql(text: str) -> bool:
+    """True when text holds anything besides whitespace, comments and semicolons."""
+    for line in text.splitlines():
+        code = line.split("--", 1)[0].strip().strip(";").strip()
+        if code:
+            return True
+    return False

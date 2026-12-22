@@ -25,6 +25,9 @@
 - MIT license file.
 
 ### Fixed
+- Migrations run in one write transaction. A migration that failed halfway used to leave its
+  first statements applied but unrecorded, so every later start failed running it again, and two
+  processes opening a fresh data directory together could both apply the same migration.
 - Chunks left behind by a failed upload or delete are dropped before the top-k cut instead of
   after it, so they no longer push a real passage out of the answer.
 - `TOP_K` and `MAX_UPLOAD_MB` below 1 are refused at startup. `TOP_K=0` answered every question
