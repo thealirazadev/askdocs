@@ -45,7 +45,9 @@ SYSTEM_PROMPT = (
 # all of them as markup.
 _TAG = re.compile(r"<(\s*/?\s*(?:passage|question)\b[^<>]*)(>?)", re.IGNORECASE)
 
-_SOURCES_LINE = re.compile(r"\n?\s*SOURCES:\s*(.*)\s*$", re.IGNORECASE)
+# The last "SOURCES:" on the final line. An answer can use the word itself ("primary sources:
+# the 2019 audit"), so the label that counts is the last one, not the first.
+_SOURCES_LINE = re.compile(r"\n?\s*SOURCES:\s*((?:(?!SOURCES:).)*?)\s*$", re.IGNORECASE)
 
 
 @dataclass

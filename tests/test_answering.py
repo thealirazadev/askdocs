@@ -3,6 +3,7 @@ from unittest.mock import MagicMock
 from app.services.answering import (
     NO_PASSAGES_ANSWER,
     SYSTEM_PROMPT,
+    _split_sources,
     answer_question,
     build_user_message,
 )
@@ -89,3 +90,10 @@ def test_no_retrieved_passages_with_documents_indexed_does_not_claim_an_empty_co
     assert result.answer == NO_PASSAGES_ANSWER
     assert result.citations == []
     claude.complete.assert_not_called()
+
+
+def test_the_word_sources_in_the_answer_is_not_taken_for_the_sources_line():
+    answer, used = _split_sources("Primary sources: the 2019 audit. SOURCES: 2", 3)
+
+    assert answer == "Primary sources: the 2019 audit."
+    assert used == {2}

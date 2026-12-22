@@ -25,6 +25,9 @@
 - MIT license file.
 
 ### Fixed
+- An answer whose last line used the word "sources" before the `SOURCES:` label (for example
+  "Primary sources: the 2019 audit. SOURCES: 2") was cut at the first "sources:" and lost the end
+  of its text. The last label on the line is the one read now.
 - Changing `EMBEDDING_MODEL` after documents were indexed is caught: the Chroma collection records
   the model that built it, and the store refuses to open with another one (`vector_store_error`,
   naming both) instead of silently ranking questions against vectors from a different model.
