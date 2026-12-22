@@ -229,9 +229,12 @@ def _statements(script: str) -> list[str]:
     return statements
 
 
+_BLOCK_COMMENT = re.compile(r"/\*.*?\*/", re.DOTALL)
+
+
 def _has_sql(text: str) -> bool:
     """True when text holds anything besides whitespace, comments and semicolons."""
-    for line in text.splitlines():
+    for line in _BLOCK_COMMENT.sub(" ", text).splitlines():
         code = line.split("--", 1)[0].strip().strip(";").strip()
         if code:
             return True

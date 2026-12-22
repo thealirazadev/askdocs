@@ -76,3 +76,18 @@ def test_stores_opening_a_fresh_database_together_apply_each_migration_once(
     versions = [row[0] for row in conn.execute("SELECT version FROM schema_migrations")]
     conn.close()
     assert sorted(versions) == [1, 2]
+
+
+def test_migrations_split_on_statement_ends_only():
+    script = (
+        "-- notes; with a semicolon\n"
+        "CREATE TABLE a (x TEXT DEFAULT ';');\n"
+        "CREATE TRIGGER t AFTER INSERT ON a BEGIN UPDATE a SET x = 'y'; END;\n"
+        "/* trailing; comment */\n"
+    )
+
+    statements = metadata._statements(script)
+
+    assert len(statements) == 2
+    assert statements[0].rstrip().endswith("DEFAULT ';');")
+    assert "UPDATE a SET x = 'y'; END;" in statements[1]
