@@ -17,8 +17,8 @@ class Settings(BaseSettings):
     claude_max_tokens: int = Field(default=1024, ge=1)
     embedding_model: str = ""
     api_key: str = ""
-    max_upload_mb: int = 10
-    top_k: int = 5
+    max_upload_mb: int = Field(default=10, ge=1)
+    top_k: int = Field(default=5, ge=1)
     log_level: str = "INFO"
 
 

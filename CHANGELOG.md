@@ -25,6 +25,8 @@
 - MIT license file.
 
 ### Fixed
+- `TOP_K` and `MAX_UPLOAD_MB` below 1 are refused at startup. `TOP_K=0` answered every question
+  as if the documents held no answer, and `MAX_UPLOAD_MB=0` refused every upload.
 - Concurrent first requests after startup no longer fail with a 500 while opening a fresh
   data directory: the stores are built once under a lock, so two connections no longer race
   the SQLite migrations, and the keyword index backfill runs once.
