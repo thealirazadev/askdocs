@@ -3,7 +3,14 @@ import json
 import httpx
 import pytest
 
-from cli.askdocs_cli import build_parser, cmd_add, cmd_ask, cmd_delete, cmd_list
+from cli.askdocs_cli import (
+    _print_error_and_exit,
+    build_parser,
+    cmd_add,
+    cmd_ask,
+    cmd_delete,
+    cmd_list,
+)
 
 
 def test_parser_defaults():
@@ -171,3 +178,32 @@ def test_cmd_add_reports_duplicate(tmp_path, capsys):
     out = capsys.readouterr().out
     assert "Already indexed as notes.txt" in out
     assert "abc" in out
+
+
+@pytest.mark.parametrize("document_id", ["../ask", "abc?x=1", "a/b"])
+def test_cmd_delete_keeps_the_whole_id_in_one_path_segment(document_id, capsys):
+    seen = []
+
+    def handler(request):
+        seen.append(request.url.raw_path.decode())
+        return httpx.Response(204)
+
+    cmd_delete(_mock_client(handler), document_id)
+
+    assert len(seen) == 1
+    assert seen[0].startswith("/documents/")
+    assert "/" not in seen[0].removeprefix("/documents/")
+    assert "?" not in seen[0]
+
+
+@pytest.mark.parametrize("body", ["[1, 2]", '"Bad gateway"', '{"error": "busy"}'])
+def test_an_error_body_of_another_shape_still_prints_a_message(body, capsys):
+    request = httpx.Request("GET", "http://testserver/documents")
+    response = httpx.Response(502, text=body, request=request)
+    error = httpx.HTTPStatusError("bad", request=request, response=response)
+
+    with pytest.raises(SystemExit) as exit_info:
+        _print_error_and_exit(error)
+
+    assert exit_info.value.code == 1
+    assert "Request failed with status 502." in capsys.readouterr().err

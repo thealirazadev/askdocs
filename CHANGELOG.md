@@ -25,6 +25,9 @@
 - MIT license file.
 
 ### Fixed
+- `askdocs delete` quotes the id, so an id holding `/`, `?` or `..` can no longer reach another
+  path or lose its tail, and an error body that is JSON of another shape prints the status
+  instead of a traceback.
 - An answer whose last line used the word "sources" before the `SOURCES:` label (for example
   "Primary sources: the 2019 audit. SOURCES: 2") was cut at the first "sources:" and lost the end
   of its text. The last label on the line is the one read now.

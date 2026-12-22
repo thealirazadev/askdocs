@@ -8,6 +8,7 @@ import argparse
 import math
 import os
 import sys
+from urllib.parse import quote
 
 import httpx
 
@@ -76,7 +77,7 @@ def _print_error_and_exit(exc: Exception) -> None:
     if isinstance(exc, httpx.HTTPStatusError):
         try:
             message = exc.response.json()["error"]["message"]
-        except (ValueError, KeyError):
+        except (ValueError, KeyError, TypeError):  # not JSON, or not the askdocs error shape
             message = f"Request failed with status {exc.response.status_code}."
         print(f"Error: {message}", file=sys.stderr)
     elif isinstance(exc, httpx.RequestError):
@@ -110,7 +111,8 @@ def cmd_list(client: httpx.Client) -> None:
 
 
 def cmd_delete(client: httpx.Client, document_id: str) -> None:
-    response = client.delete(f"/documents/{document_id}")
+    # Quoted whole, so an id with "/", "?" or ".." cannot reach another path or drop its tail.
+    response = client.delete(f"/documents/{quote(document_id, safe='')}")
     response.raise_for_status()
     print(f"Deleted {document_id}.")
 
