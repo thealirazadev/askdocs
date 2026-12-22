@@ -49,4 +49,4 @@ PYSEC-2026-4406: a key-cache collision and a released-buffer read in `loads()`, 
 out-of-bounds write in compact `dumps()` of nested arrays). orjson is installed only as a
 chromadb dependency, and chromadb imports it only in its HTTP server and HTTP clients, which
 askdocs never loads; askdocs itself parses and writes JSON with the standard library and
-pydantic. No orjson release fixes the first two yet.
+pydantic. No orjson release fixes any of the three yet.
