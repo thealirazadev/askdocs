@@ -25,6 +25,9 @@
 - MIT license file.
 
 ### Fixed
+- Changing `EMBEDDING_MODEL` after documents were indexed is caught: the Chroma collection records
+  the model that built it, and the store refuses to open with another one (`vector_store_error`,
+  naming both) instead of silently ranking questions against vectors from a different model.
 - Migrations run in one write transaction. A migration that failed halfway used to leave its
   first statements applied but unrecorded, so every later start failed running it again, and two
   processes opening a fresh data directory together could both apply the same migration.

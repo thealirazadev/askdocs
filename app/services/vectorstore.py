@@ -22,6 +22,12 @@ COLLECTION_NAME = "askdocs_chunks"
 # embedding batch, and the memory it needs, bounded for very large documents.
 MAX_ADD_BATCH = 2000
 
+# Collection metadata key naming the embedding model the stored vectors came from. Vectors from
+# two models are not comparable, so a store opened with another model refuses to start instead of
+# answering every question from mismatched vectors.
+EMBEDDING_MODEL_KEY = "askdocs_embedding_model"
+DEFAULT_EMBEDDING_LABEL = "default"
+
 
 class _NoTelemetry(ProductTelemetryClient):
     """Drops Chroma's usage events.
@@ -59,6 +65,31 @@ class VectorStore:
             self._batch_size = max(1, min(MAX_ADD_BATCH, self._client.get_max_batch_size()))
         except Exception as exc:
             raise VectorStoreError("Could not initialize the vector store.") from exc
+        self._check_embedding_model(embedding_model or DEFAULT_EMBEDDING_LABEL)
+
+    def _check_embedding_model(self, model: str) -> None:
+        """Record the embedding model on first use and refuse a different one afterwards.
+
+        A collection written before the model was recorded adopts the configured one, since there
+        is no way to tell which model built it; from then on a change is caught.
+        """
+        metadata = dict(self._collection.metadata or {})
+        recorded = metadata.get(EMBEDDING_MODEL_KEY)
+        if recorded is None:
+            metadata[EMBEDDING_MODEL_KEY] = model
+            try:
+                self._collection.modify(metadata=metadata)
+            except Exception as exc:
+                raise VectorStoreError("Could not initialize the vector store.") from exc
+            return
+        if recorded != model:
+            configured = "unset" if model == DEFAULT_EMBEDDING_LABEL else repr(model)
+            built = "unset" if recorded == DEFAULT_EMBEDDING_LABEL else repr(recorded)
+            raise VectorStoreError(
+                f"The index was built with EMBEDDING_MODEL {built}, but it is now {configured}. "
+                "Vectors from different models cannot be compared: set EMBEDDING_MODEL back, or "
+                "use a new DATA_DIR and upload the documents again."
+            )
 
     def add_chunks(self, document_id: str, filename: str, chunks: list[Chunk]) -> None:
         """Embed and store chunks in batches.

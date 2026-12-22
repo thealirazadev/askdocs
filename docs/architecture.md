@@ -156,7 +156,7 @@ Nothing is stored outside `DATA_DIR` except transient in-request buffers. `DATA_
 - Default: local embeddings. The vector store uses Chroma's default embedding function (`all-MiniLM-L6-v2`, ONNX Runtime, 384 dimensions, cosine distance). No embedding API key is required and no document text leaves the machine for embedding.
 - Override: `EMBEDDING_MODEL` may name a different `sentence-transformers` model; when set, the embeddings service constructs a sentence-transformers embedding function for that model (requires the optional `sentence-transformers` dependency).
 - Using a hosted embeddings provider (for example Voyage AI, Anthropic's recommended embeddings partner) is explicitly out of scope for the default build; it is recorded in the backlog, not implemented. Anthropic's own API has no embeddings endpoint, so embeddings are never obtained from the Claude API.
-- The embedding function is chosen once at startup. Changing `EMBEDDING_MODEL` after documents are indexed makes existing vectors incomparable to new queries; treat it as requiring a re-index.
+- The embedding function is chosen once at startup. Changing `EMBEDDING_MODEL` after documents are indexed makes existing vectors incomparable to new queries, so it requires a re-index. The model is recorded on the Chroma collection when it is first opened, and a later start with a different `EMBEDDING_MODEL` fails with `vector_store_error` saying which model built the index, instead of answering from mismatched vectors.
 
 ## External dependencies and required environment variables
 

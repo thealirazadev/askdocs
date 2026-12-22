@@ -18,7 +18,8 @@ API key and sending every document off the machine. The default is Chroma's bund
 switches to a sentence-transformers model; if that package is not installed the store raises
 `embedding_failed` instead of silently falling back to the default, because vectors from two
 models are not comparable. For the same reason, changing `EMBEDDING_MODEL` after indexing
-requires re-uploading the documents.
+requires re-uploading the documents; the collection records the model it was built with, and the
+store refuses to open with a different one.
 
 ## 3. Size-bounded character chunks that break on boundaries, with overlap
 
