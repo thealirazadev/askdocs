@@ -43,3 +43,10 @@ own API, and never sets `trust_remote_code`. No chromadb release fixes them yet;
 same three plus a pre-authentication variant of the first (GHSA-f4j7-r4q5-qw2c), and would force
 every existing index to be rebuilt, so askdocs stays on 0.5.23 until a fixed release ships.
 Running Chroma as a separate server is not supported.
+
+`pip-audit` also reports orjson advisories (PYSEC-2026-4403, PYSEC-2026-4405,
+PYSEC-2026-4406: a key-cache collision and a released-buffer read in `loads()`, and an
+out-of-bounds write in compact `dumps()` of nested arrays). orjson is installed only as a
+chromadb dependency, and chromadb imports it only in its HTTP server and HTTP clients, which
+askdocs never loads; askdocs itself parses and writes JSON with the standard library and
+pydantic. No orjson release fixes the first two yet.
