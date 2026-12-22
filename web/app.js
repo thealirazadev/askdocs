@@ -42,16 +42,26 @@
   }
 
   function promptForApiKey() {
+    // Resolves on submit and also when the dialog is dismissed (Escape), so the request that
+    // asked fails with its 401 message instead of leaving its button disabled for good.
     return new Promise((resolve) => {
-      if (typeof apiKeyDialog.showModal === "function") {
-        apiKeyDialog.showModal();
+      if (typeof apiKeyDialog.showModal !== "function") {
+        const key = window.prompt("API key");
+        if (key !== null) {
+          setApiKey(key.trim());
+        }
+        resolve();
+        return;
       }
       apiKeyForm.onsubmit = (event) => {
         event.preventDefault();
         setApiKey(apiKeyInput.value.trim());
         apiKeyDialog.close();
-        resolve();
       };
+      apiKeyDialog.addEventListener("close", () => resolve(), { once: true });
+      if (!apiKeyDialog.open) {
+        apiKeyDialog.showModal(); // a second 401 while it is open waits for the same answer
+      }
     });
   }
 
