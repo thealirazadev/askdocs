@@ -44,7 +44,7 @@ Defined `code` values and typical HTTP status:
 | `no_documents_indexed` | 200    | Not an error status; see `/ask` empty-corpus note.  |
 | `extraction_failed`    | 422    | File could not be parsed.                           |
 | `embedding_failed`     | 503    | Embedding model failed.                             |
-| `vector_store_error`   | 503    | Chroma add/query/delete failed.                     |
+| `vector_store_error`   | 503    | Chroma add/query/delete failed, or `EMBEDDING_MODEL` differs from the model the index was built with. |
 | `model_api_error`      | 502    | Claude API call failed.                             |
 | `model_rate_limited`   | 503    | Claude API rate-limited or overloaded after retries; `Retry-After` set when upstream sent one. |
 | `model_timeout`        | 504    | Claude API did not answer within `CLAUDE_TIMEOUT_SECONDS` after retries. |
